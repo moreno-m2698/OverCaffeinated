@@ -1,6 +1,6 @@
 # 002 Caffeine model: spec
 
-**Status:** Draft, awaiting user review · **Branch:** `feature/002-caffeine-model` · **Research:** [research.md](research.md) · **Builds on:** [001 project setup](../001-project-setup/spec.md)
+**Status:** Revised after user review (2026-11-27), awaiting approval · **Branch:** `feature/002-caffeine-model` · **Research:** [research.md](research.md) · **Builds on:** [001 project setup](../001-project-setup/spec.md)
 
 ## Summary
 
@@ -15,6 +15,8 @@ The user asked for the app to show "how much caffeine is in their system", and t
 - the population average half-life, with faster, average, and slower sensitivity profiles
 - a cited default sleep threshold that users can adjust
 - effect zones on the chart and a daily intake warning
+
+During spec review (2026-11-27), the user chose a sleep duration instead of a wake time. The user enters how long they intend to sleep, in 5-minute steps from 0 minutes to 24 hours, and the app works out the wake time from it. They also kept the 30 mg sleep threshold default for now.
 
 ## Rules
 
@@ -54,13 +56,23 @@ Principle VI says rules change here first, then in code. Each rule has an identi
 - **T1. Stored time.** Every moment is stored as milliseconds since the Unix epoch (Coordinated Universal Time (UTC)). Clock times such as bedtime are stored as local wall-clock `{ hour, minute }`.
 - **T2. Local time zone.** Days and sleep windows are worked out in the device's current time zone at the moment of calculation. If the user travels, the windows follow the device.
 - **T3. A day** is a local calendar day, from 00:00 to the next 00:00. A day can be 23 or 25 hours long when daylight saving time (DST) starts or ends. Day boundaries are found with calendar arithmetic, never by adding 24 hours.
-- **T4. A sleep window** runs from a bedtime to the next wake time after it. If the wake time's clock value is earlier than or equal to the bedtime's, the window ends the next calendar day. Bedtime and wake time must differ.
-- **T5. The relevant sleep window** for a moment `t` is the window that contains `t`, if there is one. Otherwise it's the next window that starts after `t`. A user who is still awake past their bedtime is therefore treated as being in tonight's window, not tomorrow's.
-- **T6. Daylight saving gaps and overlaps.** A clock time that doesn't exist on a given date (skipped when clocks spring forward) resolves to the first valid minute after it. A clock time that occurs twice (when clocks fall back) resolves to the first occurrence.
+- **T4. A sleep window** starts at a bedtime and lasts the user's sleep duration: `[bedtime, bedtime + duration)`.
+  - The duration is a whole number of minutes, a multiple of 5, from 0 to 1,440 (24 hours). Any other value throws an error.
+  - The duration is elapsed time, so the inferred wake time is the bedtime plus that many real minutes, whatever the clocks do overnight (T6).
+  - A 0-minute window is empty and contains no moments. A 1,440-minute window lasts 24 hours of elapsed time, which on most nights ends at the next bedtime.
+- **T5. The relevant sleep window** for a moment `t` is the window that contains `t`, if there is one. Otherwise it's the next window that starts after `t`.
+  - A user who is still awake past their bedtime, but before their inferred wake time, is treated as being in tonight's window, not tomorrow's.
+  - With a 0-minute duration, no window contains `t`, so the relevant window is always the next one.
+  - With a 24-hour duration, every moment is inside a window.
+- **T6. Daylight saving gaps and overlaps.**
+  - A bedtime that doesn't exist on a given date (skipped when clocks spring forward) resolves to the first valid minute after it.
+  - A bedtime that occurs twice (when clocks fall back) resolves to the first occurrence.
+  - Because the duration is elapsed time (T4), the wake time's clock value moves by an hour on those nights. For example, 23:00 plus 8 hours ends at 08:00 on the night clocks spring forward, and at 06:00 on the night they fall back.
+- **T7. The previous sleep window** of a window is the one whose bedtime falls on the calendar date before that window's bedtime. The chart (feature 005) uses it to find where the waking day starts.
 
 ### Thresholds and zones
 
-- **Z1. Peak in a window.** The peak amount in a window `[from, to)` is the highest amount, evaluated at `from` and at least every 5 minutes after it. The functions sample instead of solving exactly, to keep the code simple. Five minutes is well under the 40–50 minute rise to a peak.
+- **Z1. Peak in a window.** The peak amount in a window `[from, to)` is the highest amount, evaluated at `from` and at least every 5 minutes after it. The functions sample instead of solving exactly, to keep the code simple. Five minutes is well under the 40–50 minute rise to a peak. For an empty window (`from` equals `to`), the peak is the amount at `from`. That way a 0-minute sleep still gets checked at bedtime.
 - **Z2. Sleep threshold default: 30 mg.** This is the estimated amount still in the body at bedtime that the sleep check compares against. See decision D5.
 - **Z3. Daily guideline default: 400 mg** of caffeine consumed in one day (T3). "For most adults, the FDA has cited 400 milligrams a day" (U.S. Food and Drug Administration (FDA)), and Health Canada gives the same figure.
 - **Z4. Effect zones** for the amount in the body. The boundaries come from doses consumed, applied to the body amount as an approximation (decision D6).
@@ -109,7 +121,9 @@ export function zoneFor(mg: number): EffectZone;
 export function dayContaining(at: EpochMs): TimeRange;    // T3
 
 // src/domain/time/sleep.ts
-export function sleepWindowFor(at: EpochMs, bedtime: ClockTime, wake: ClockTime): TimeRange; // T4–T6
+export const SLEEP_MINUTES: { min: 0; max: 1440; step: 5 };                        // T4
+export function sleepWindowFor(at: EpochMs, bedtime: ClockTime, sleepMinutes: number): TimeRange; // T4–T6
+export function previousSleepWindow(window: TimeRange, bedtime: ClockTime, sleepMinutes: number): TimeRange; // T7
 ```
 
 - Every cited constant carries a code comment naming its source and linking to this spec's rule ID.
@@ -124,13 +138,19 @@ Every criterion is an automated test that names the rule it covers.
 3. **M4:** the time of the peak for one dose is 40 ± 2 minutes (faster), 44 ± 2 minutes (average), and 50 ± 2 minutes (slower).
 4. **M5:** the amount for two doses equals the sum of the amounts for each dose alone.
 5. **M7:** invalid doses throw, future doses contribute 0, and no output is ever `NaN`.
-6. **Z1:** `peakIn` finds the peak of a dose taken just before a window starts and still rising, and `curve` includes the start and excludes the end.
+6. **Z1:** `peakIn` finds the peak of a dose taken just before a window starts and still rising, returns the amount at `from` for an empty window, and `curve` includes the start and excludes the end.
 7. **Z2 check against the source:** a 107 mg dose taken 8.8 hours before bedtime (Gardiner 2023's coffee cutoff) leaves 32.5 ± 0.5 mg at bedtime under the `average` profile. That's just above the 30 mg default, so the default is slightly stricter than the cited cutoff (D5).
 8. **Z4:** `zoneFor` returns the right zone at each boundary (39.9, 40, 299.9, 300, 399.9, 400 mg). The zones cover 0 to infinity with no gaps or overlaps.
 9. **T3:** `dayContaining` returns a 23-hour day on the date DST starts and a 25-hour day on the date it ends (in `America/New_York`).
-10. **T4 and T5:** with bedtime 23:00 and wake time 07:00, the moment 22:00 maps to tonight's window, 01:00 maps to the window that started last night, and 08:00 maps to tonight's window. Bedtime 01:00 with wake time 09:00 works the same way.
-11. **T6:** a bedtime of 02:30 on the night DST starts resolves to 03:00, and a wake time of 01:30 on the night DST ends resolves to the first 01:30.
-12. **Principle IV:** `src/domain/` passes the 001 boundary lint rules.
+10. **T4 and T5:**
+    - With bedtime 23:00 and an 8-hour duration, the window is 23:00 to 07:00. The moment 22:00 maps to tonight's window, 01:00 maps to the window that started last night, and 08:00 maps to tonight's window.
+    - Bedtime 01:00 with 8 hours (01:00 to 09:00) works the same way.
+    - With a 0-minute duration, 23:00 exactly maps to the next night's empty window.
+    - With a 24-hour duration, every moment maps to the window that contains it.
+    - Durations of 3, −5, and 1,445 minutes, and non-integers, throw an error.
+11. **T6:** a bedtime of 02:30 on the night DST starts resolves to 03:00. A bedtime of 01:30 on the night DST ends resolves to the first 01:30. Bedtime 23:00 plus 8 hours ends at 08:00 on the night DST starts, and at 06:00 on the night it ends.
+12. **T7:** the previous window of tonight's 23:00 window starts at 23:00 the night before, including across both DST changes.
+13. **Principle IV:** `src/domain/` passes the 001 boundary lint rules.
 
 ## Platform behavior (Principle V)
 
@@ -142,10 +162,14 @@ Pure TypeScript with no platform code, so the behavior is identical on web, iPho
 - **D2. Three fixed profiles instead of a free-form half-life.** The user chose this during clarification. Each profile maps to a verified study value. Fixed profiles keep the settings simple and keep the app from implying it can measure someone's personal half-life.
 - **D3. One absorption rate for every drink.** The research found no verified difference in absorption between coffee, tea, energy drinks, and gum. `kₐ = 5.0` per hour is chosen to match the verified 40–60 minute peak window. It isn't measured directly. (The unverified 4.94 per hour from a modeling paper agrees with it.)
 - **D4. Round toward more caffeine when evidence varies.** The `faster` profile uses 3.5 h, not 3.0 h, and the sleep default (D5) rounds down to 30 mg. Overestimating caffeine at bedtime gives an extra reminder. Underestimating it would leave out a warning the user wanted.
-- **D5. Turn the cited sleep cutoff into a body-amount threshold.** No source gives an "mg remaining at bedtime" figure, so this rule derives one from the model and openly labels it an estimate. Gardiner et al. 2023 says coffee (107 mg) should be taken at least 8.8 hours before bedtime to avoid losing sleep. Under this model's `average` profile, that leaves 32.5 mg at bedtime. The default is rounded down to **30 mg**. A single typical brewed coffee then just clears the threshold if it's taken about 9 hours before bed, which matches the cited guidance. Users can change the threshold (feature 004). The app explains how the default was derived in plain language, and never presents it as a clinical limit.
+- **D5. Turn the cited sleep cutoff into a body-amount threshold.** No source gives an "mg remaining at bedtime" figure, so this rule derives one from the model and openly labels it an estimate. Gardiner et al. 2023 says coffee (107 mg) should be taken at least 8.8 hours before bedtime to avoid losing sleep. Under this model's `average` profile, that leaves 32.5 mg at bedtime. The default is rounded down to **30 mg**. A single typical brewed coffee then just clears the threshold if it's taken about 9 hours before bed, which matches the cited guidance. Users can change the threshold (feature 004). The app explains how the default was derived in plain language, and never presents it as a clinical limit. The user accepted this default for now on 2026-11-27.
 - **D6. Effect zones are an approximation.** The cited effect levels are doses consumed. Applying them to the amount in the body is an approximation, because absorption and elimination spread a dose over time. The chart (feature 005) labels the zones as approximate and links to their sources. The `very-high` label says "side effects more likely", which is no stronger than the sources support.
 - **D7. Days are calendar days.** A local midnight-to-midnight day matches what people mean by "today", and the FDA guideline is per day. The cost: a drink at 00:30 counts toward the new day. That's accepted to keep the rule simple. The sleep warning still covers late-night drinks (T5).
-- **D8. Add a wake time.** The user asked for bedtime. A sleep window also needs an end, so that drinks after bedtime are checked against tonight's sleep instead of tomorrow's (T5). Feature 004 adds a wake-time setting with a default of 07:00. This decision extends the user's request and needs their confirmation.
+- **D8. Infer the wake time from a sleep duration.** A sleep window needs an end, so that drinks after bedtime are checked against tonight's sleep instead of tomorrow's (T5).
+  - An earlier draft added a wake-time setting. During spec review (2026-11-27), the user chose a sleep duration instead: the user enters how long they intend to sleep, and the app infers the wake time.
+  - The duration goes in 5-minute steps from 0 minutes to 24 hours.
+  - Feature 004 adds the setting and chooses its default.
+  - Measuring the duration in elapsed time keeps "8 hours of sleep" true on nights when the clocks change (T6).
 - **D9. No pregnancy-specific model or limits.** Pregnancy changes the half-life greatly (up to about 18 hours late in pregnancy) and has its own guidance, which varies by health body (European Food Safety Authority (EFSA) 200 mg, Health Canada 300 mg). The app doesn't model it. In settings and in the explanation of the daily guideline, the app says that people who are pregnant, trying to conceive, or breastfeeding should talk to their health care provider, as the FDA recommends.
 
 ## Constitution check
@@ -157,11 +181,6 @@ Pure TypeScript with no platform code, so the behavior is identical on web, iPho
 | III. Evidence-based and honest | Every number has a source in [research.md](research.md), with verification status and access dates. Unverified numbers set no defaults. D5 and D6 are disclosed as approximations. |
 | IV. One source of truth | All caffeine, day, and sleep-window logic lives once, here, in `src/domain/`. |
 | V. Degrades gracefully | Identical on every platform (see the platform section). |
-| VI. Rules, code, tests | Rules M1–M8, T1–T6, and Z1–Z4 are written here, and each has an automated test. |
+| VI. Rules, code, tests | Rules M1–M8, T1–T7, and Z1–Z4 are written here, and each has an automated test. |
 | VII. Simple, standard, free | A closed-form formula, sampling for peaks, and no libraries. |
 | VIII. Ready for the public | Not applicable (no UI). |
-
-## Questions for the user
-
-1. **Wake time (D8):** is it OK to add a wake-time setting (default 07:00) so the sleep window has an end?
-2. **Sleep threshold default (D5):** is 30 mg, derived from the 2023 meta-analysis, the right starting default?
