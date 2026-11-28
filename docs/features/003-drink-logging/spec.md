@@ -66,7 +66,7 @@ During spec review (2026-11-27), the user also chose to:
 8. Choosing a preset fills in its name, serving label, and amount. The user can change the amount for this one drink, for example for a bigger mug, without changing the preset.
 9. A "Custom drink" option offers a name field and the caffeine-amount input (behaviors 18–21).
 10. A custom drink has a "Save to My drinks" switch, off by default. When it's on, logging also creates a user preset with the same values.
-11. **Time** defaults to now. The user can pick an earlier time up to 24 hours back. Times more than 1 minute in the future are rejected with an inline message.
+11. **Time** defaults to now. The user can pick any earlier time today or yesterday, from the first moment of yesterday ([002 T3](../002-caffeine-model/spec.md#time)). Times more than 1 minute in the future, or before yesterday, are rejected with an inline message. (Revised from a 24-hour window, D12.)
 12. "Log drink" saves the drink and returns to Today. It's enabled whenever the name and amount are valid. Feature 006 adds warnings to this screen and never disables the button.
 13. **Large amounts.** If the amount is 1,000 mg or more, pressing "Log drink" first shows an inline check in place of the button, for example: "That's 1,200 mg in one drink. Are you sure?", with "Yes, log it" and "Go back". The check is part of the page, not a browser dialog. The same check runs before saving an edited drink, and before saving a preset with 1,000 mg or more (rule S11).
 
@@ -382,7 +382,7 @@ Routes: `/` (Today), `/add`, `/drink/[id]`, and `/my-drinks`.
 17. In the browser, add a built-in preset, a user preset, a custom drink in total mode, and a custom drink in volume mode. All four appear on Today with the right mg, and the total is right.
 18. A custom drink with "Save to My drinks" turned on also appears in My drinks.
 19. Changing a preset-based drink's amount before logging leaves the preset unchanged.
-20. A time 2 hours earlier is saved and shown correctly. A time 5 minutes in the future is rejected. A time 25 hours earlier can't be picked.
+20. A time 2 hours earlier is saved and shown correctly. A time 5 minutes in the future is rejected. Yesterday at the current time of day, or any earlier time yesterday, is accepted. A time on the day before yesterday is rejected.
 21. A drink logged at 23:50 yesterday doesn't count toward today. The list moves to the new day at midnight while the app stays open (tested with a fake clock).
 22. Editing a drink's time or amount updates Today and the total. Deleting removes it, and Undo brings it back.
 23. Reloading the page keeps everything: drinks, user presets, hidden presets, and deletions.
@@ -451,7 +451,9 @@ Routes: `/` (Today), `/add`, `/drink/[id]`, and `/my-drinks`.
 - **D9. Built-in presets live in code, not the database.** They're cited, reviewed, and versioned with the code. Changing a value is a code change with a test, and logged drinks keep their own copy (D8).
 - **D10. Units follow the device until 004.** This avoids adding settings storage before feature 004 builds it.
 - **D11. Undo instead of confirmation.** Deleting can be undone and the row is only soft-deleted, so a dialog would just add a step. It also avoids browser dialogs that block the page.
-- **D12. A 24-hour backdating window.** It covers "I forgot to log my morning coffee" while keeping the time picker simple. A drink from further back has almost no effect on today's estimate. Older logging can come with a future history feature.
+- **D12. Backdating: today or yesterday.** The user can log a drink at any time today or yesterday. That covers "I forgot to log my morning coffee" or last night's drink. A drink from further back has almost no effect on today's estimate. Older logging can come with a future history feature.
+  - The first version allowed exactly 24 hours back. In the user's Safari test (2026-11-28), choosing "Yesterday" kept the current time of day, which was just over 24 hours ago, so the form rejected it. Most of "yesterday" couldn't be picked, which was confusing.
+  - The user chose to allow all of yesterday, which matches the Today and Yesterday choice in the form. That's at most about 48 hours back.
 - **D13. No servings multiplier.** To log two of something, the user logs it twice or changes the amount, or uses "Log again". That keeps the add screen simple. The user confirmed this choice.
 - **D14. No caffeine tablet preset.** Its 200 mg value came only from product labels, and no official source was read. The user chose to drop it (2026-11-27). Users can add their own tablet as a My drinks preset.
 - **D15. Recently used presets first.** The user chose this for faster repeat logging. A preset in Recent also stays in its normal section, so the lists never shift around in confusing ways.

@@ -50,7 +50,7 @@ From the [feature plan](../plan.md#c-logging-screens):
    - An unknown or deleted identifier (ID) shows "This drink no longer exists." with a link to Today.
 9. **Time field** (feature rule L2).
    - The default is now.
-   - **Range:** from 24 hours ago to 1 minute from now. Outside that range, an inline message: "Pick a time in the last 24 hours" or "That time is in the future".
+   - **Range:** from the first moment of yesterday to 1 minute from now (feature D12, revised). Outside that range, an inline message: "Pick a time today or yesterday" or "That time is in the future".
    - **Web:** a "Day" choice (Today or Yesterday) plus an HTML `<input type="time">`. Both have visible labels.
    - **Native:** Expo's documented `@expo/ui` date-time picker.
    - Both report epoch ms.
@@ -63,7 +63,7 @@ From the [feature plan](../plan.md#c-logging-screens):
 ## Rules (specific to this subfeature)
 
 - **C1. Day and totals come from the domain** (feature L1). "Today" is `dayContaining(now)`, and the total is `totalMgOf` of `listInRange(today)`. Screens do no date arithmetic.
-- **C2. Time limits are one function.** `loggedTimeError(at, now): 'too-early' | 'in-future' | null` in `src/domain/drinks/time.ts` decides the limits for the form and the field. Too early means `at < now − 24 h`, and in the future means `at > now + 1 min`.
+- **C2. Time limits are one function.** `loggedTimeError(at, now): 'too-early' | 'in-future' | null` in `src/domain/drinks/time.ts` decides the limits for the form and the field. Too early means `at` is before the start of yesterday (`earliestLoggedTime(now)`, the first moment of the calendar day before `dayContaining(now)`). In the future means `at > now + 1 min`. (Revised 2026-11-28, feature D12.)
 - **C2a. Editing older drinks.** On the edit screen, the time limits in C2 apply only when the user changes the time. A drink logged more than 24 hours ago keeps its original time when only its name or amount is edited. On the web, the Day choice then shows that drink's own date as a third option, so the original date is visible and kept. (Added during T1 review, approved by the orchestrator, 2026-11-28.)
 - **C3. Re-querying.** Screens re-query when `useDataVersion()` changes, when the day changes, and when the app becomes visible.
 - **C4. "Ever logged" check.** The storage notice needs to know whether any drink is logged. It reads the provider's record of whether the log was non-empty, so it doesn't load every drink a second time. 003a's provider tracks this for the first-drink request. This subfeature exposes it as read-only `hasDrinks` on `usePersistentStorage`, which is the only change to 003a's file. The user approved this contract addition on 2026-11-28.
@@ -74,7 +74,7 @@ The feature spec's contracts for this part: `TimeFieldProps` and its native and 
 
 ```ts
 // src/domain/drinks/time.ts
-export const BACKDATE_LIMIT_MS = 24 * 60 * 60 * 1000;
+export function earliestLoggedTime(now: EpochMs): EpochMs; // first moment of yesterday (replaces BACKDATE_LIMIT_MS)
 export const FUTURE_TOLERANCE_MS = 60 * 1000;
 export function loggedTimeError(at: EpochMs, now: EpochMs): 'too-early' | 'in-future' | null; // C2
 
@@ -99,7 +99,7 @@ Each test names its feature criterion.
 1. (Feature 17) In the browser, log a built-in preset, a user preset, a custom drink in total mode, and a custom drink in volume mode. All four appear on Today with the right mg, and the total is right.
 2. (Feature 18) A custom drink with "Save to My drinks" turned on also appears in My drinks.
 3. (Feature 19) Changing a preset-based drink's amount before logging leaves the preset unchanged.
-4. (Feature 20, C2) 2 hours ago is accepted. 5 minutes ahead is rejected with its message. 25 hours ago can't be chosen, or is rejected with its message. `loggedTimeError` is tested at each boundary.
+4. (Feature 20, C2) 2 hours ago is accepted. 5 minutes ahead is rejected with its message. Yesterday at the same time of day, and yesterday at 00:00, are accepted. The day before yesterday at 23:59 is rejected with "Pick a time today or yesterday". `loggedTimeError` and `earliestLoggedTime` are tested at each boundary, including a time zone with a skipped midnight.
 5. (Feature 21, C1) A drink at 23:50 yesterday isn't in today's total. With a fake clock, Today moves to the new day at midnight.
 6. (Feature 22) Editing a drink's time or amount updates Today and the total. Deleting removes it, and Undo restores it.
 7. (Feature 23) Reloading keeps everything.
