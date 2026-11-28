@@ -1,6 +1,6 @@
 # 003 Drink logging: spec
 
-**Status:** Approved by the user (2026-11-27). S2 revision (D18) approved by the user (2026-11-28) · **Branch:** `feature/003-drink-logging` · **Research:** [research.md](research.md) · **Builds on:** [001 project setup](../001-project-setup/spec.md), [002 caffeine model](../002-caffeine-model/spec.md)
+**Status:** Approved by the user (2026-11-27). S2 revision (D18) approved by the user (2026-11-28). Storage-notice revision (S3, behavior 29, D19) approved by the user (2026-11-28) · **Branch:** `feature/003-drink-logging` · **Research:** [research.md](research.md) · **Builds on:** [001 project setup](../001-project-setup/spec.md), [002 caffeine model](../002-caffeine-model/spec.md)
 
 ## Summary
 
@@ -117,6 +117,14 @@ During spec review (2026-11-27), the user also chose to:
 
 28. If storage can't be opened, fails to migrate, or was written by a newer version of the app, the app shows a storage error screen (rules S6 and S7) instead of a blank page. The screen has the error text and a "Try again" button. On the web, when storage can't be opened, it explains that the app may already be open in another tab, or that this may be a private window, where browsers block this storage.
 
+### Storage notice (web only)
+
+29. When the browser hasn't granted permanent storage (rule S3 status `denied`) and at least one drink is logged, Today shows a notice above the list. The notice doesn't block anything. It reads: "Your browser hasn't agreed to keep OverCaffeinated's data permanently, so it could clear your data if your device runs low on space." It has two buttons:
+    - **"Ask again"** asks the browser again. Firefox may show its prompt.
+    - **"Dismiss"** hides the notice on this device.
+
+    When feature 007 adds export, the notice also suggests exporting a backup. Until then, it doesn't mention export.
+
 ## Rules
 
 ### Storage
@@ -126,7 +134,11 @@ During spec review (2026-11-27), the user also chose to:
   - The data layer uses only expo-sqlite's asynchronous API (`openDatabaseAsync`, `runAsync`, `getAllAsync`, and similar). It never calls a method whose name ends in `Sync`, and a lint rule blocks those calls.
   - On the web, the async API doesn't need cross-origin isolation, so neither the development server nor the host sends `Cross-Origin-Opener-Policy` or `Cross-Origin-Embedder-Policy`.
   - Metro is configured to serve expo-sqlite's `.wasm` file as an asset.
-- **S3. Persistent storage on the web.** On the first launch in a browser, the app calls `navigator.storage.persist()` through a platform adapter. Native builds do nothing. The adapter reports `granted`, `denied`, or `unsupported`, so a later feature can show that next to the export option.
+- **S3. Persistent storage on the web.**
+  - **Status.** At startup, the app checks the current status with `navigator.storage.persisted()`, through a platform adapter. That doesn't prompt the user. The status is `granted`, `denied`, or `unsupported`. Native builds always report `unsupported`, because their storage is already permanent.
+  - **When the app asks.** The first time a drink is logged into an empty log, the app calls `navigator.storage.persist()` once. Firefox may show its prompt then, and Chrome and Safari decide on their own. The notice's "Ask again" button (behavior 29) calls it again.
+  - **Denied never blocks.** The app keeps working either way, because a denial only means the browser *may* clear the data under storage pressure (D19).
+  - **Remembering a dismissal.** "Dismiss" is remembered on this device in the browser's `localStorage`, through the platform adapter. It's a display preference, not user data.
 - **S4. Sync-ready records.** Every row has:
   - `id`: a random version 4 universally unique identifier (UUID)
   - `created_at` and `updated_at`, in epoch ms
@@ -310,7 +322,18 @@ export interface TimeFieldProps {
 }
 
 // src/platform/storagePersistence.ts and src/platform/storagePersistence.web.ts
-export function requestPersistentStorage(): Promise<'granted' | 'denied' | 'unsupported'>;
+export type PersistentStorageStatus = 'granted' | 'denied' | 'unsupported';
+export function persistentStorageStatus(): Promise<PersistentStorageStatus>;  // persisted(), no prompt
+export function requestPersistentStorage(): Promise<PersistentStorageStatus>; // persist(), may prompt
+export function isStorageNoticeDismissed(): boolean;  // native: always true
+export function dismissStorageNotice(): void;
+
+// src/data/StorageProvider.tsx: the storage status for behavior 29
+export function usePersistentStorage(): {
+  status: PersistentStorageStatus | null; // null until checked
+  request(): Promise<void>;               // "Ask again"
+  dismissed: boolean; dismiss(): void;
+};
 ```
 
 `EpochMs`, `TimeRange`, and `Dose` come from `src/domain/types.ts` ([002 contracts](../002-caffeine-model/spec.md#contracts)).
@@ -376,6 +399,18 @@ Routes: `/` (Today), `/add`, `/drink/[id]`, and `/my-drinks`.
 28. Add, edit, delete, undo, Log again, hide and show, and My drinks all work with the keyboard alone on the web. The inline check moves keyboard focus to "Go back".
 29. Both themes pass Web Content Accessibility Guidelines (WCAG) AA contrast.
 
+**Storage notice**
+
+30. **S3:**
+    - With an empty log, logging the first drink calls `persist()` exactly once. Logging a second drink doesn't call it again.
+    - Startup uses `persisted()` and never `persist()`.
+31. **Behavior 29:**
+    - When the status is `denied` and a drink is logged, Today shows the notice. It's hidden when the status is `granted` or `unsupported`, or when no drink is logged.
+    - "Ask again" calls `persist()` and updates the status.
+    - "Dismiss" hides the notice, and it stays hidden after a reload.
+    - The notice never blocks logging.
+    - In the browser, Firefox shows the notice after you choose "Block" in its prompt. Chrome shows it if Chrome declines on its own.
+
 ## Decisions
 
 - **D1. expo-sqlite on every platform.**
@@ -427,6 +462,10 @@ Routes: `/` (Today), `/add`, `/drink/[id]`, and `/my-drinks`.
   - Expo's development server doesn't send the headers to the page
 
   Using only the async API is a deliberate departure from Expo's docs (Principle VII, standard over custom), justified by these results. It removes a Safari failure, a development-server workaround, and a hosting requirement. It also keeps later features free to embed content from other sites. The user approved this revision on 2026-11-28.
+- **D19. A notice, not a block, when storage isn't permanent.** The user asked that a refused storage prompt be handled visibly (2026-11-28).
+  - The browser check showed that `persist()` returns only `true` or `false`, so the app can't tell a user's "Block" from a browser's own refusal. Chrome and Safari returned `false` without asking.
+  - It also showed that data survives normal use either way. Firefox kept the row after you blocked the prompt.
+  - So the user chose a notice that doesn't block (behavior 29), with the request made after the first logged drink, so Firefox's prompt has context.
 
 ## Constitution check
 
@@ -437,6 +476,6 @@ Routes: `/` (Today), `/add`, `/drink/[id]`, and `/my-drinks`.
 | III. Evidence-based and honest | Every preset value is cited in the docs and in code, and can be seen in the app. Unconfirmed values are verified or dropped before the plan is approved. The README says plainly that browser data can be cleared. |
 | IV. One source of truth | One repository interface on every platform. Units and totals live in `src/domain/`. Day bounds come from 002 (L1). Platform differences are isolated in `TimeField` and the persistence adapter. |
 | V. Degrades gracefully | The platform table above. Storage failures show an error screen, never a silent failure. |
-| VI. Rules, code, tests | Rules S1–S11, P1–P4, and L1–L3, each with tests, and acceptance criteria 1–29. |
+| VI. Rules, code, tests | Rules S1–S11, P1–P4, and L1–L3, each with tests, and acceptance criteria 1–31. |
 | VII. Simple, standard, free | Expo's documented storage, static preset data, and platform pickers. The custom migration runner is recorded in D3. |
 | VIII. Ready for the public | Screen-reader sentences, labeled inputs, errors in words, keyboard access, and contrast checks in both themes. |
