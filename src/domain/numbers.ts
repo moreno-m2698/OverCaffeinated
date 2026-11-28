@@ -39,7 +39,12 @@ export function formatDecimal(value: number, separator: '.' | ',', maxFractionDi
   if (!Number.isFinite(value)) {
     throw new RangeError(`formatDecimal needs a finite number, got ${String(value)}`);
   }
-  const fixed = value.toFixed(maxFractionDigits);
+  // Round half away from zero. Shifting through the exponent avoids binary floating-point error,
+  // so 94.85 becomes "94.9", not the "94.8" that toFixed alone gives.
+  const sign = value < 0 ? -1 : 1;
+  const shifted = Math.round(Number(`${Math.abs(value)}e${maxFractionDigits}`));
+  const rounded = sign * Number(`${shifted}e-${maxFractionDigits}`);
+  const fixed = rounded.toFixed(maxFractionDigits);
   const trimmed = fixed.includes('.') ? fixed.replace(/0+$/, '').replace(/\.$/, '') : fixed;
   // Avoid "-0" when a small negative value rounds to zero.
   const normalized = Number(trimmed) === 0 ? '0' : trimmed;

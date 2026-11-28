@@ -93,4 +93,15 @@ describe('formatDecimal', () => {
   it('throws for a value that is not finite', () => {
     expect(() => formatDecimal(Number.NaN, '.', 1)).toThrow(RangeError);
   });
+
+describe('formatDecimal rounding', () => {
+  it('rounds half away from zero without floating-point error', () => {
+    expect(formatDecimal(94.85, '.', 1)).toBe('94.9');
+    expect(formatDecimal(1.005, '.', 2)).toBe('1.01');
+    expect(formatDecimal(2.5, '.', 0)).toBe('3');
+    expect(formatDecimal(-2.5, '.', 0)).toBe('-3');
+    expect(formatDecimal(473.176, ',', 1)).toBe('473,2');
+    expect(formatDecimal(-0.04, '.', 1)).toBe('0');
+  });
+});
 });
