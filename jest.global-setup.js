@@ -1,8 +1,7 @@
 // Runs once, before any test worker starts (feature 002, PD3). Daylight saving tests need a
-// fixed time zone, so an unset TZ becomes America/New_York. A TZ that the caller already set,
-// such as tooling/test-time-zones.js does for each zone, is left alone.
+// fixed time zone, so the tests always run in America/New_York, whatever the developer's own
+// TZ is. tooling/test-time-zones.js picks other zones through OC_TEST_TZ, a project-specific
+// variable, so a TZ set in someone's shell never changes the results.
 module.exports = function globalSetup() {
-  if (!process.env.TZ) {
-    process.env.TZ = 'America/New_York';
-  }
+  process.env.TZ = process.env.OC_TEST_TZ || 'America/New_York';
 };

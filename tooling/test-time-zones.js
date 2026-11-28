@@ -1,6 +1,6 @@
 // Runs the time-rule tests (src/domain/time) once for each test time zone (feature 002, PD4).
-// Each run starts Jest in a child process with TZ set to the zone, so it works on Windows too and
-// needs no dependency. The sentinel test checks that the zone in effect is the one set here.
+// Each run starts Jest in a child process with OC_TEST_TZ set to the zone, and
+// jest.global-setup.js turns that into TZ. This works on Windows too and needs no dependency. The sentinel test checks that the zone in effect is the one set here.
 //
 // Exits non-zero if any zone fails. Jest's own output goes straight to this terminal.
 
@@ -33,7 +33,7 @@ for (const zone of ZONES) {
     [jestBin, 'src/domain/time', '--selectProjects', JEST_PROJECT],
     {
       cwd: root,
-      env: { ...process.env, TZ: zone, EXPECTED_TZ: zone },
+      env: { ...process.env, OC_TEST_TZ: zone },
       stdio: 'inherit',
     }
   );
