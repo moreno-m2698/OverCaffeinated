@@ -4,14 +4,14 @@
 
 ## Summary
 
-The settings the caffeine model and the warnings depend on: bedtime, wake time, sensitivity profile, sleep threshold, daily guideline, and volume unit. The settings are stored on the device and take effect right away. This feature also adds an "About the estimates" screen that explains in plain language how the numbers are worked out and where they come from, as Principle III requires.
+The settings the caffeine model and the warnings depend on: bedtime, sleep duration, sensitivity profile, sleep threshold, daily guideline, and volume unit. The settings are stored on the device and take effect right away. This feature also adds an "About the estimates" screen that explains in plain language how the numbers are worked out and where they come from, as Principle III requires.
 
 ## Settings
 
 | Key | Type | Default | Allowed values | Used by |
 |---|---|---|---|---|
-| `bedtime` | `ClockTime \| null` | `null` (not set) | any time of day, as long as it differs from `wakeTime` | 005 chart, 006 sleep warning |
-| `wakeTime` | `ClockTime` | 07:00 | any time of day, as long as it differs from `bedtime` | sleep window ([002 T4](../002-caffeine-model/spec.md#time), [D8](../002-caffeine-model/spec.md#decisions)) |
+| `bedtime` | `ClockTime \| null` | `null` (not set) | any time of day | 005 chart, 006 sleep warning |
+| `sleepMinutes` | number | 480 (8 hours) | 0–1,440 minutes (0 to 24 hours), in steps of 5 ([002 T4](../002-caffeine-model/spec.md#time)) | the sleep window and inferred wake time ([002 T4](../002-caffeine-model/spec.md#time), [D8](../002-caffeine-model/spec.md#decisions)) |
 | `profile` | `ProfileId` | `average` | `faster`, `average`, `slower` ([002 M6](../002-caffeine-model/spec.md#caffeine-in-the-body)) | every estimate |
 | `sleepThresholdMg` | number | 30 ([002 Z2](../002-caffeine-model/spec.md#thresholds-and-zones)) | 5–150, in steps of 5 | 005, 006 |
 | `dailyLimitMg` | number | 400 ([002 Z3](../002-caffeine-model/spec.md#thresholds-and-zones)) | 50–1,000, in steps of 25 | 005, 006 |
@@ -24,9 +24,10 @@ Defaults come from the domain constants in 002, never from numbers copied into t
 ### Settings screen (`/settings`)
 
 1. **Sleep.**
-   - Bedtime and wake time pickers, using the [003c `TimeField`](../003-drink-logging/c-log-drink/spec.md#contracts) adapter's clock-time mode.
+   - A bedtime picker, using the [003c `TimeField`](../003-drink-logging/c-log-drink/spec.md#contracts) adapter's clock-time mode.
+   - A sleep-duration picker in hours and minutes, which only offers 5-minute steps from 0 minutes to 24 hours.
+   - The inferred wake time appears under the pickers, for example "You'll wake around 7:00 AM". It's worked out with the 002 sleep-window function, so it matches the chart and the warnings.
    - Bedtime starts as "Not set" and can be cleared again. While it's not set, the screen says the sleep warning is off.
-   - Choosing a bedtime equal to the wake time shows an inline error, and the setting isn't saved.
 2. **How fast you clear caffeine.**
    - Three choices, with plain descriptions:
      - Faster: about a 3.5-hour half-life
@@ -71,14 +72,18 @@ Defaults come from the domain constants in 002, never from numbers copied into t
 // src/domain/settings.ts
 export interface Settings {
   bedtime: ClockTime | null;
-  wakeTime: ClockTime;
+  sleepMinutes: number;                          // 002 SLEEP_MINUTES limits
   profile: ProfileId;
   sleepThresholdMg: number;
   dailyLimitMg: number;
   volumeUnit: VolumeUnit | null;
 }
 export const DEFAULT_SETTINGS: Settings;          // built from the 002 constants
-export const SETTING_LIMITS: { sleepThresholdMg: { min: 5; max: 150; step: 5 }; dailyLimitMg: { min: 50; max: 1000; step: 25 } };
+export const SETTING_LIMITS: {
+  sleepMinutes: typeof SLEEP_MINUTES;             // from 002: 0–1,440, step 5
+  sleepThresholdMg: { min: 5; max: 150; step: 5 };
+  dailyLimitMg: { min: 50; max: 1000; step: 25 };
+};
 export function validateSettings(input: unknown): Settings; // fills defaults, drops invalid values (G2)
 
 // src/data/settings.ts
@@ -105,7 +110,7 @@ No setting depends on a platform feature, so none needs to be hidden.
 ## Acceptance criteria
 
 1. **G1:** migration 3 is tested from an empty database and from versions 1 and 2, and existing drinks and presets survive.
-2. **G2:** `validateSettings` fills missing keys with defaults, replaces out-of-range values with defaults, and accepts every valid combination. Bedtime equal to the wake time is rejected on `set`.
+2. **G2:** `validateSettings` fills missing keys with defaults, replaces out-of-range values with defaults, and accepts every valid combination. A sleep duration that isn't a whole multiple of 5, or is outside 0–1,440 minutes, is rejected on `set`.
 3. **G3:** "Reset to default" stores the default value.
 4. Changing the profile, threshold, or limit updates every screen that uses it without a reload (tested once 005 and 006 exist; for this feature, tested through the hook).
 5. In the browser: set a bedtime, reload, and it's still set. Clear it, and the Today card appears.
@@ -119,6 +124,7 @@ No setting depends on a platform feature, so none needs to be hidden.
 - **D2. Key-value settings with natural keys.** Each setting is one row keyed by its name, with `updated_at` for future last-write-wins sync. Random identifiers and soft deletes, which the constitution asks for, fit records like drinks but not single settings. A setting is never deleted, only reset (G3), so there's nothing to soft-delete. This is a deliberate, recorded exception to Principle II's sync-ready rule.
 - **D3. Bounded adjustments.** The sleep threshold goes from 5 to 150 mg, and the daily guideline from 50 to 1,000 mg. The ranges cover sensitive and tolerant users while preventing values that would make a warning meaningless, such as 0 or 10,000. The bounds are design choices, not cited health limits, and the About page says so.
 - **D4. Instant save.** Changes apply immediately, with no Save button, matching platform settings screens on iOS and Android.
+- **D5. Sleep duration instead of wake time, defaulting to 8 hours.** The user chose this during the 002 spec review (2026-11-27). See [002 D8](../002-caffeine-model/spec.md#decisions). The 8-hour default is the user's own example. It's a design choice, not a cited health recommendation, and the About page doesn't present it as one. The 0-to-24-hour range in 5-minute steps is also the user's choice.
 
 ## Constitution check
 
