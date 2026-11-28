@@ -9,7 +9,11 @@ import { CaffeineAmountInput, type CaffeineAmount } from '@/components/CaffeineA
 import { LargeAmountCheck } from '@/components/LargeAmountCheck';
 import type { NewDrink } from '@/data/types';
 import { useVolumeUnit } from '@/data/useVolumeUnit';
-import { BACKDATE_LIMIT_MS, FUTURE_TOLERANCE_MS, loggedTimeError } from '@/domain/drinks/time';
+import {
+  FUTURE_TOLERANCE_MS,
+  earliestLoggedTime,
+  loggedTimeError,
+} from '@/domain/drinks/time';
 import { needsLargeAmountCheck } from '@/domain/drinks/today';
 import type { EpochMs } from '@/domain/types';
 import { totalMg } from '@/domain/units';
@@ -51,7 +55,7 @@ function nameError(trimmed: string, touched: boolean): string | null {
 /** The time error in words, or null (feature 003c behavior 9). */
 function timeMessage(error: 'too-early' | 'in-future' | null): string | null {
   if (error === 'too-early') {
-    return 'Pick a time in the last 24 hours';
+    return 'Pick a time today or yesterday';
   }
   if (error === 'in-future') {
     return 'That time is in the future';
@@ -183,7 +187,7 @@ export function DrinkForm({ mode, initial, showSaveToMyDrinks, onSubmit }: Drink
         <TimeField
           label="Time"
           value={takenAt}
-          min={now - BACKDATE_LIMIT_MS}
+          min={earliestLoggedTime(now)}
           max={now + FUTURE_TOLERANCE_MS}
           onChange={(next) => {
             edited();

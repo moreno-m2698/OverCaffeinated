@@ -1,11 +1,12 @@
 import {
-  BACKDATE_LIMIT_MS,
   FUTURE_TOLERANCE_MS,
   combineDayAndTime,
   combineWithDateOf,
+  earliestLoggedTime,
   loggedTimeError,
   splitDayAndTime,
 } from '@/domain/drinks/time';
+import { dayContaining } from '@/domain/time/day';
 
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -13,9 +14,34 @@ const HOUR_MS = 60 * MINUTE_MS;
 // Each test's "now" is a fixed local time, so the cases don't depend on the machine's clock.
 const NOW = new Date(2026, 5, 15, 12, 0, 0).getTime();
 
+describe('earliestLoggedTime (feature 003 behavior 11, decision D12, rule C2)', () => {
+  it('is the first moment of yesterday', () => {
+    expect(earliestLoggedTime(NOW)).toBe(new Date(2026, 5, 14).getTime());
+  });
+
+  it('is the first moment of yesterday even late in the day or early in the morning', () => {
+    expect(earliestLoggedTime(new Date(2026, 5, 15, 23, 59).getTime())).toBe(
+      new Date(2026, 5, 14).getTime(),
+    );
+    expect(earliestLoggedTime(new Date(2026, 5, 15, 0, 1).getTime())).toBe(
+      new Date(2026, 5, 14).getTime(),
+    );
+  });
+
+  it('is the calendar start of yesterday across daylight saving changes in New York', () => {
+    // 2026-03-08 is a 23-hour day in New York (clocks spring forward at 02:00).
+    const afterSpringForward = new Date(2026, 2, 9, 12, 0).getTime();
+    expect(earliestLoggedTime(afterSpringForward)).toBe(new Date(2026, 2, 8).getTime());
+    expect(earliestLoggedTime(afterSpringForward)).toBe(
+      dayContaining(dayContaining(afterSpringForward).start - 1).start,
+    );
+    const fallBack = new Date(2026, 10, 2, 12, 0).getTime();
+    expect(earliestLoggedTime(fallBack)).toBe(new Date(2026, 10, 1).getTime());
+  });
+});
+
 describe('loggedTimeError (feature 003 behavior 11, rule C2)', () => {
-  it('C2: the limits are 24 hours back and 1 minute ahead', () => {
-    expect(BACKDATE_LIMIT_MS).toBe(24 * HOUR_MS);
+  it('C2: the future tolerance is 1 minute', () => {
     expect(FUTURE_TOLERANCE_MS).toBe(MINUTE_MS);
   });
 
@@ -23,16 +49,26 @@ describe('loggedTimeError (feature 003 behavior 11, rule C2)', () => {
     expect(loggedTimeError(NOW - 2 * HOUR_MS, NOW)).toBeNull();
   });
 
-  it('C2: exactly 24 hours ago is accepted', () => {
-    expect(loggedTimeError(NOW - 24 * HOUR_MS, NOW)).toBeNull();
+  it('C2: yesterday at the same clock time as now is accepted', () => {
+    expect(loggedTimeError(new Date(2026, 5, 14, 12, 0).getTime(), NOW)).toBeNull();
   });
 
-  it('C2: 1 ms before 24 hours ago is too early', () => {
-    expect(loggedTimeError(NOW - 24 * HOUR_MS - 1, NOW)).toBe('too-early');
+  it('C2: yesterday at 00:00 is accepted', () => {
+    expect(loggedTimeError(new Date(2026, 5, 14, 0, 0).getTime(), NOW)).toBeNull();
   });
 
-  it('C2: 25 hours ago is too early', () => {
-    expect(loggedTimeError(NOW - 25 * HOUR_MS, NOW)).toBe('too-early');
+  it('C2: yesterday at 23:59 is accepted', () => {
+    expect(loggedTimeError(new Date(2026, 5, 14, 23, 59).getTime(), NOW)).toBeNull();
+  });
+
+  it('C2: the day before yesterday at 23:59 is too early', () => {
+    expect(loggedTimeError(new Date(2026, 5, 13, 23, 59).getTime(), NOW)).toBe('too-early');
+  });
+
+  it('C2: exactly the earliest logged time is accepted, and 1 ms before it is too early', () => {
+    const earliest = earliestLoggedTime(NOW);
+    expect(loggedTimeError(earliest, NOW)).toBeNull();
+    expect(loggedTimeError(earliest - 1, NOW)).toBe('too-early');
   });
 
   it('C2: now is accepted', () => {

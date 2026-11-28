@@ -2,6 +2,7 @@
 // rule C2a). The repositories are fakes behind the StorageProvider hooks, and Undo is a fake behind
 // useUndo. The time field is a test double.
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { earliestLoggedTime } from '@/domain/drinks/time';
 import { createElement as mockCreateElement } from 'react';
 import { TextInput as mockTextInput, Text as mockText } from 'react-native';
 
@@ -192,9 +193,10 @@ describe('Edit drink: save', () => {
     mockDrinks.listInRange.mockResolvedValue([entry({ takenAt: NOW - 3 * DAY })]);
     await renderScreen();
 
-    await type('Time', String(NOW - 25 * HOUR));
+    // One minute before the start of yesterday: outside the today-or-yesterday window (D12).
+    await type('Time', String(earliestLoggedTime(NOW) - 60 * 1000));
 
-    expect(screen.getByText('Pick a time in the last 24 hours')).toBeTruthy();
+    expect(screen.getByText('Pick a time today or yesterday')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     expect(mockDrinks.update).not.toHaveBeenCalled();
   });

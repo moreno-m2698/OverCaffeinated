@@ -1,12 +1,9 @@
-// Time rules for logging a drink (feature 003 behavior 11, rule L2; 003c rule C2) and the helpers
+// Time rules for logging a drink (feature 003 behavior 11 and decision D12, revised; 003c rule C2) and the helpers
 // the web time field uses to split and join a day and a time (003c PD3). Pure TypeScript: the
 // screens and the platform field call these, and nothing here touches the UI.
 
 import { dayContaining } from '@/domain/time/day';
 import type { EpochMs } from '@/domain/types';
-
-/** How far back a drink's time can be: 24 hours (feature 003 behavior 11). */
-export const BACKDATE_LIMIT_MS = 24 * 60 * 60 * 1000;
 
 /** How far ahead of now a drink's time can be: 1 minute (feature 003 behavior 11). */
 export const FUTURE_TOLERANCE_MS = 60 * 1000;
@@ -15,11 +12,21 @@ export const FUTURE_TOLERANCE_MS = 60 * 1000;
 export type LoggedTimeError = 'too-early' | 'in-future';
 
 /**
- * Checks a drink's time against the allowed range (rule C2). Both ends are allowed: exactly 24
- * hours before `now` is fine, and so is exactly 1 minute after it.
+ * The earliest time a drink can be logged at: the first moment of yesterday (feature 003 behavior
+ * 11, decision D12, revised; 003c rule C2). It's the start of the calendar day before
+ * `dayContaining(now)`, found by the calendar, never by subtracting 24 hours, so it's correct on
+ * days with daylight saving changes and skipped midnights.
+ */
+export function earliestLoggedTime(now: EpochMs): EpochMs {
+  return dayContaining(dayContaining(now).start - 1).start;
+}
+
+/**
+ * Checks a drink's time against the allowed range (rule C2): from the first moment of yesterday
+ * (`earliestLoggedTime`) to 1 minute after `now`. Both ends are allowed.
  */
 export function loggedTimeError(at: EpochMs, now: EpochMs): LoggedTimeError | null {
-  if (at < now - BACKDATE_LIMIT_MS) {
+  if (at < earliestLoggedTime(now)) {
     return 'too-early';
   }
   if (at > now + FUTURE_TOLERANCE_MS) {

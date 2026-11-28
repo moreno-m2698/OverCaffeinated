@@ -74,7 +74,7 @@ The feature spec's contracts for this part: `TimeFieldProps` and its native and 
 
 ```ts
 // src/domain/drinks/time.ts
-export function earliestLoggedTime(now: EpochMs): EpochMs; // first moment of yesterday (replaces BACKDATE_LIMIT_MS)
+export function earliestLoggedTime(now: EpochMs): EpochMs; // the first moment of yesterday (C2)
 export const FUTURE_TOLERANCE_MS = 60 * 1000;
 export function loggedTimeError(at: EpochMs, now: EpochMs): 'too-early' | 'in-future' | null; // C2
 

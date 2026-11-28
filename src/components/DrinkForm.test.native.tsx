@@ -304,14 +304,32 @@ describe('DrinkForm time (feature 003c rule C2 and C2a)', () => {
     expect(logButton()).toBeDisabled();
   });
 
-  it('rejects a time 25 hours ago with its message, and disables Log drink', async () => {
+  it('accepts yesterday at the current time of day (the Yesterday choice keeps the clock time)', async () => {
+    const yesterdaySameTime = new Date(NOW);
+    yesterdaySameTime.setDate(yesterdaySameTime.getDate() - 1);
+    const { onSubmit } = await renderForm();
+
+    await type('Name', 'Morning mug');
+    await type('Caffeine (mg)', '150');
+    await type('Time', String(yesterdaySameTime.getTime()));
+
+    expect(screen.queryByText(/Pick a time|in the future/)).toBeNull();
+    expect(logButton()).toBeEnabled();
+    await press(logButton());
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ takenAt: yesterdaySameTime.getTime() }),
+      false,
+    );
+  });
+
+  it('rejects the day before yesterday at 23:59 with its message, and disables Log drink', async () => {
     await renderForm();
 
     await type('Name', 'Morning mug');
     await type('Caffeine (mg)', '150');
-    await type('Time', String(NOW - 25 * HOUR));
+    await type('Time', String(new Date(2026, 10, 26, 23, 59).getTime()));
 
-    expect(screen.getByText('Pick a time in the last 24 hours')).toBeTruthy();
+    expect(screen.getByText('Pick a time today or yesterday')).toBeTruthy();
     expect(logButton()).toBeDisabled();
   });
 
@@ -352,7 +370,7 @@ describe('DrinkForm time (feature 003c rule C2 and C2a)', () => {
 
     await type('Time', String(NOW - 3 * DAY + HOUR));
 
-    expect(screen.getByText('Pick a time in the last 24 hours')).toBeTruthy();
+    expect(screen.getByText('Pick a time today or yesterday')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
   });
 });
