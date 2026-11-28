@@ -2,6 +2,7 @@
 // jest-expo's iOS and Android projects (the `.test.native.tsx` name). The database, migrations,
 // and repositories are replaced with fakes, so no SQLite engine is needed.
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { useEffect } from 'react';
 import { Pressable, Text } from 'react-native';
 
 import { NewerDatabaseError } from '@/data/db/NewerDatabaseError';
@@ -10,16 +11,17 @@ import { migrate } from '@/data/db/migrations';
 import { createRepositories } from '@/data/repositories';
 import {
   StorageProvider,
-  type PersistentStorageResult,
+  type PersistentStorage,
   type StorageErrorProps,
   useDataVersion,
   useDrinks,
   useHiddenPresets,
   useOptionalStorage,
-  usePersistentStorageResult,
+  usePersistentStorage,
   useUserPresets,
 } from '@/data/StorageProvider';
-import type { DrinkRepository, RepositoryDeps } from '@/data/types';
+import type { DrinkEntry, DrinkRepository, RepositoryDeps } from '@/data/types';
+import type { PersistentStorageStatus } from '@/platform/storagePersistence';
 
 jest.mock('@/data/db/expoSqlite', () => ({
   openAppDatabase: jest.fn(() => Promise.reject(new Error('not used in tests'))),
@@ -40,8 +42,8 @@ const fakeDb = { name: 'fake-db' } as unknown as SqlDatabase;
 
 /** Captured by the createRepositories mock so tests can trigger writes. */
 let lastDeps: RepositoryDeps | null = null;
-/** The fake drink repository from the last successful open. */
-let fakeDrinks: DrinkRepository | null = null;
+/** The drinks the fake database already holds at startup (the log's state before this session). */
+let startingDrinks: DrinkEntry[] = [];
 
 function fakeRepositories(deps: RepositoryDeps) {
   const drinks: DrinkRepository = {
@@ -64,7 +66,7 @@ function fakeRepositories(deps: RepositoryDeps) {
     update: jest.fn(),
     softDelete: jest.fn(),
     restore: jest.fn(),
-    listInRange: jest.fn(async () => []),
+    listInRange: jest.fn(async () => startingDrinks),
     recentPresetIds: jest.fn(async () => []),
     logAgain: jest.fn(),
   };
@@ -78,13 +80,11 @@ function fakeRepositories(deps: RepositoryDeps) {
 beforeEach(() => {
   jest.clearAllMocks();
   lastDeps = null;
-  fakeDrinks = null;
+  startingDrinks = [];
   migrateMock.mockResolvedValue({ from: 0, to: 2 });
   createRepositoriesMock.mockImplementation((deps) => {
     lastDeps = deps;
-    const repos = fakeRepositories(deps);
-    fakeDrinks = repos.drinks;
-    return repos;
+    return fakeRepositories(deps);
   });
 });
 
@@ -101,13 +101,17 @@ function ErrorView({ kind, errorText, onRetry }: StorageErrorProps) {
   );
 }
 
-async function renderProvider(
-  children: React.ReactNode,
-  options: {
-    open?: () => Promise<SqlDatabase>;
-    requestPersistence?: () => Promise<PersistentStorageResult>;
-  } = {},
-) {
+type Status = () => Promise<PersistentStorageStatus>;
+
+interface RenderOptions {
+  open?: () => Promise<SqlDatabase>;
+  checkPersistence?: Status;
+  requestPersistence?: Status;
+  isNoticeDismissed?: () => boolean;
+  dismissNotice?: () => void;
+}
+
+async function renderProvider(children: React.ReactNode, options: RenderOptions = {}) {
   await render(
     <StorageProvider
       renderLoading={() => <Text>Loading app</Text>}
@@ -115,7 +119,10 @@ async function renderProvider(
       open={options.open ?? (async () => fakeDb)}
       now={() => 1_000}
       uuid={() => 'uuid-1'}
-      requestPersistence={options.requestPersistence ?? (async () => 'unsupported')}>
+      checkPersistence={options.checkPersistence ?? (async () => 'unsupported')}
+      requestPersistence={options.requestPersistence ?? (async () => 'unsupported')}
+      isNoticeDismissed={options.isNoticeDismissed ?? (() => false)}
+      dismissNotice={options.dismissNotice ?? (() => {})}>
       {children}
     </StorageProvider>,
   );
@@ -130,6 +137,55 @@ function VersionProbe() {
   const version = useDataVersion();
   const drinks = useDrinks();
   return <Text>{`version ${version} ${drinks ? 'has drinks' : ''}`}</Text>;
+}
+
+interface Captured {
+  drinks: DrinkRepository;
+  persistence: PersistentStorage;
+}
+
+/** The latest values the probe saw, so a test can call the drink and persistence functions. */
+let captured: Captured | null = null;
+
+function current(): Captured {
+  if (!captured) {
+    throw new Error('Probe has not rendered yet');
+  }
+  return captured;
+}
+
+/** Shows the persistence status, and captures the drinks and persistence values for the test. */
+function Probe() {
+  const drinks = useDrinks();
+  const persistence = usePersistentStorage();
+  useEffect(() => {
+    captured = { drinks, persistence };
+  });
+  const notice = persistence.dismissed ? ', dismissed' : '';
+  return <Text>{`status ${persistence.status ?? 'pending'}${notice}`}</Text>;
+}
+
+function drinkEntry(): DrinkEntry {
+  return {
+    id: 'existing-1',
+    name: 'Brewed coffee',
+    caffeineMg: 95,
+    takenAt: 500,
+    presetId: 'brewed-coffee-8floz',
+    servingLabel: '8 fl oz (237 mL)',
+    volumeMl: null,
+    mgPer100ml: null,
+    createdAt: 500,
+    updatedAt: 500,
+    deletedAt: null,
+  };
+}
+
+/** Logs one drink through the drink hook, as a screen would. */
+async function logDrink() {
+  await act(async () => {
+    await current().drinks.add({ name: 'Test drink', caffeineMg: 95, takenAt: 1_000 });
+  });
 }
 
 describe('StorageProvider startup', () => {
@@ -203,39 +259,178 @@ describe('StorageProvider startup', () => {
   });
 });
 
-describe('persistence request (rule S3)', () => {
-  it('calls requestPersistence exactly once after a successful open', async () => {
-    const requestPersistence = jest.fn(async (): Promise<PersistentStorageResult> => 'granted');
+describe('persistent storage (003a behavior 3, feature rule S3)', () => {
+  it('003a-16 (feature 30): startup calls checkPersistence and never requestPersistence', async () => {
+    const checkPersistence = jest.fn(async (): Promise<PersistentStorageStatus> => 'granted');
+    const requestPersistence = jest.fn(async (): Promise<PersistentStorageStatus> => 'granted');
 
-    await renderProvider(<ChildText />, { requestPersistence });
+    await renderProvider(<Probe />, { checkPersistence, requestPersistence });
 
-    expect(await screen.findByText('App ready')).toBeTruthy();
-    expect(requestPersistence).toHaveBeenCalledTimes(1);
-  });
-
-  it('does not call requestPersistence when the open fails', async () => {
-    const requestPersistence = jest.fn(async (): Promise<PersistentStorageResult> => 'granted');
-
-    await renderProvider(<ChildText />, {
-      open: async () => {
-        throw new Error('disk on fire');
-      },
-      requestPersistence,
-    });
-
-    expect(await screen.findByText('error: unknown')).toBeTruthy();
+    expect(await screen.findByText('status granted')).toBeTruthy();
+    expect(checkPersistence).toHaveBeenCalledTimes(1);
     expect(requestPersistence).not.toHaveBeenCalled();
   });
 
-  it('keeps a failed persistence request from affecting storage', async () => {
-    const requestPersistence = jest.fn(async (): Promise<PersistentStorageResult> => {
+  it('003a-16 (feature 30): the first add into an empty log requests once and updates status', async () => {
+    const requestPersistence = jest.fn(async (): Promise<PersistentStorageStatus> => 'denied');
+
+    await renderProvider(<Probe />, { requestPersistence });
+    expect(await screen.findByText('status unsupported')).toBeTruthy();
+
+    await logDrink();
+
+    expect(await screen.findByText('status denied')).toBeTruthy();
+    expect(requestPersistence).toHaveBeenCalledTimes(1);
+  });
+
+  it('003a-16 (feature 30): a second add doesn\'t request again', async () => {
+    const requestPersistence = jest.fn(async (): Promise<PersistentStorageStatus> => 'granted');
+
+    await renderProvider(<Probe />, { requestPersistence });
+    expect(await screen.findByText('status unsupported')).toBeTruthy();
+
+    await logDrink();
+    expect(await screen.findByText('status granted')).toBeTruthy();
+    await logDrink();
+    await logDrink();
+
+    expect(requestPersistence).toHaveBeenCalledTimes(1);
+  });
+
+  it('003a-16 (feature 30): with a drink already logged at startup, the first add doesn\'t request', async () => {
+    startingDrinks = [drinkEntry()];
+    const requestPersistence = jest.fn(async (): Promise<PersistentStorageStatus> => 'granted');
+
+    await renderProvider(<Probe />, { requestPersistence });
+    expect(await screen.findByText('status unsupported')).toBeTruthy();
+
+    await logDrink();
+
+    expect(requestPersistence).not.toHaveBeenCalled();
+    expect(screen.getByText('status unsupported')).toBeTruthy();
+  });
+
+  it('003a-16 (feature 30): the add returns without waiting for the browser\'s prompt', async () => {
+    const requestPersistence = jest.fn(() => new Promise<PersistentStorageStatus>(() => {}));
+
+    await renderProvider(<Probe />, { requestPersistence });
+    expect(await screen.findByText('status unsupported')).toBeTruthy();
+
+    const added = await current().drinks.add({ name: 'Test drink', caffeineMg: 95, takenAt: 1_000 });
+
+    expect(added.name).toBe('Test drink');
+    expect(requestPersistence).toHaveBeenCalledTimes(1);
+  });
+
+  it('003a-16 (feature 30): request() asks again and updates status', async () => {
+    const requestPersistence = jest
+      .fn<Promise<PersistentStorageStatus>, []>()
+      .mockResolvedValueOnce('denied')
+      .mockResolvedValueOnce('granted');
+    startingDrinks = [drinkEntry()];
+
+    await renderProvider(<Probe />, { requestPersistence });
+    expect(await screen.findByText('status unsupported')).toBeTruthy();
+
+    await act(async () => {
+      await current().persistence.request();
+    });
+
+    expect(await screen.findByText('status denied')).toBeTruthy();
+    await act(async () => {
+      await current().persistence.request();
+    });
+
+    expect(await screen.findByText('status granted')).toBeTruthy();
+    expect(requestPersistence).toHaveBeenCalledTimes(2);
+  });
+
+  it('003a-16 (feature 30): dismiss() calls dismissNotice and sets dismissed', async () => {
+    const dismissNotice = jest.fn();
+
+    await renderProvider(<Probe />, { dismissNotice });
+    expect(await screen.findByText('status unsupported')).toBeTruthy();
+    expect(current().persistence.dismissed).toBe(false);
+
+    await act(async () => {
+      current().persistence.dismiss();
+    });
+
+    expect(dismissNotice).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('status unsupported, dismissed')).toBeTruthy();
+  });
+
+  it('003a-16 (feature 30): dismissed starts from isNoticeDismissed at startup', async () => {
+    const isNoticeDismissed = jest.fn(() => true);
+
+    await renderProvider(<Probe />, { isNoticeDismissed });
+
+    expect(await screen.findByText('status unsupported, dismissed')).toBeTruthy();
+    expect(isNoticeDismissed).toHaveBeenCalled();
+  });
+
+  it('003a-16 (feature 30): a failed check becomes unsupported and storage stays ready', async () => {
+    const checkPersistence = jest.fn(async (): Promise<PersistentStorageStatus> => {
       throw new Error('navigator.storage is broken');
     });
 
-    await renderProvider(<ChildText />, { requestPersistence });
+    await renderProvider(
+      <>
+        <ChildText />
+        <Probe />
+      </>,
+      { checkPersistence },
+    );
 
-    expect(await screen.findByText('App ready')).toBeTruthy();
+    expect(await screen.findByText('status unsupported')).toBeTruthy();
+    expect(screen.getByText('App ready')).toBeTruthy();
     expect(screen.queryByText(/error:/)).toBeNull();
+  });
+
+  it('003a-16 (feature 30): a failed request on the first add becomes unsupported and the add still succeeds', async () => {
+    const requestPersistence = jest.fn(async (): Promise<PersistentStorageStatus> => {
+      throw new Error('navigator.storage is broken');
+    });
+
+    await renderProvider(
+      <>
+        <ChildText />
+        <Probe />
+      </>,
+      { requestPersistence },
+    );
+    expect(await screen.findByText('status unsupported')).toBeTruthy();
+
+    await logDrink();
+
+    expect(requestPersistence).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('App ready')).toBeTruthy();
+    expect(screen.queryByText(/error:/)).toBeNull();
+    expect(current().persistence.status).toBe('unsupported');
+  });
+
+  it('003a-16 (feature 30): a failed request() becomes unsupported and storage stays ready', async () => {
+    const requestPersistence = jest
+      .fn<Promise<PersistentStorageStatus>, []>()
+      .mockResolvedValueOnce('granted')
+      .mockRejectedValueOnce(new Error('persist() threw'));
+
+    await renderProvider(
+      <>
+        <ChildText />
+        <Probe />
+      </>,
+      { requestPersistence },
+    );
+    await logDrink();
+    expect(await screen.findByText('status granted')).toBeTruthy();
+
+    await act(async () => {
+      await current().persistence.request();
+    });
+
+    expect(await screen.findByText('status unsupported')).toBeTruthy();
+    expect(screen.getByText('App ready')).toBeTruthy();
   });
 });
 
@@ -266,7 +461,6 @@ describe('hooks', () => {
     });
 
     expect(await screen.findByText('version 1 has drinks')).toBeTruthy();
-    expect(fakeDrinks?.add).toHaveBeenCalledTimes(1);
   });
 
   it('increases useDataVersion when the repositories report a write directly', async () => {
@@ -279,19 +473,6 @@ describe('hooks', () => {
     });
 
     expect(await screen.findByText('version 2 has drinks')).toBeTruthy();
-  });
-
-  it('returns the persistence result once the request resolves', async () => {
-    function PersistenceProbe() {
-      const result = usePersistentStorageResult();
-      return <Text>{`persistence ${result ?? 'pending'}`}</Text>;
-    }
-
-    await renderProvider(<PersistenceProbe />, {
-      requestPersistence: async () => 'denied',
-    });
-
-    expect(await screen.findByText('persistence denied')).toBeTruthy();
   });
 
   it('returns working repositories for the preset hooks', async () => {
@@ -311,7 +492,7 @@ describe('hooks', () => {
     ['useUserPresets', () => useUserPresets()],
     ['useHiddenPresets', () => useHiddenPresets()],
     ['useDataVersion', () => useDataVersion()],
-    ['usePersistentStorageResult', () => usePersistentStorageResult()],
+    ['usePersistentStorage', () => usePersistentStorage()],
   ])('%s throws outside a ready provider', async (name, callHook) => {
     function Outside() {
       callHook();

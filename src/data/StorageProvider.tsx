@@ -1,6 +1,7 @@
 // Opens the database, runs migrations, shows the loading or error UI, and gives screens their
-// repositories (003a behaviors 1, 3, and 4, rules A2, A4, A5). This file doesn't import UI
-// components (data rules), so the screens pass their loading and error views in as render props.
+// repositories (003a behaviors 1, 3, and 4, rules A2, A4, A5). It also tracks persistent storage
+// (003a behavior 3, feature rule S3 and decision D19). This file doesn't import UI components
+// (data rules), so the screens pass their loading and error views in as render props.
 import { randomUUID } from 'expo-crypto';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 
@@ -16,10 +17,13 @@ import type {
   UserPresetRepository,
 } from '@/data/types';
 import type { EpochMs } from '@/domain/types';
-import { requestPersistentStorage } from '@/platform/storagePersistence';
-
-/** The browser's answer to the persistence request (feature rule S3). */
-export type PersistentStorageResult = 'granted' | 'denied' | 'unsupported';
+import {
+  dismissStorageNotice,
+  isStorageNoticeDismissed,
+  persistentStorageStatus,
+  requestPersistentStorage,
+  type PersistentStorageStatus,
+} from '@/platform/storagePersistence';
 
 export interface StorageErrorProps {
   kind: StorageErrorKind;
@@ -41,8 +45,26 @@ export interface StorageProviderProps {
   now?(): EpochMs;
   /** ID generator for the repositories. Defaults to expo-crypto's `randomUUID`. */
   uuid?(): string;
-  /** Asks the browser to keep storage. Defaults to `requestPersistentStorage`. */
-  requestPersistence?(): Promise<PersistentStorageResult>;
+  /** Checks the persistent storage status without prompting (rule S3). Defaults to `persistentStorageStatus`. */
+  checkPersistence?(): Promise<PersistentStorageStatus>;
+  /** Asks the browser to keep storage (rule S3). Defaults to `requestPersistentStorage`. */
+  requestPersistence?(): Promise<PersistentStorageStatus>;
+  /** Whether the user dismissed the storage notice. Defaults to `isStorageNoticeDismissed`. */
+  isNoticeDismissed?(): boolean;
+  /** Remembers that the user dismissed the storage notice. Defaults to `dismissStorageNotice`. */
+  dismissNotice?(): void;
+}
+
+/** What `usePersistentStorage` returns (feature rule S3, behavior 29). */
+export interface PersistentStorage {
+  /** null until the first check finishes. */
+  status: PersistentStorageStatus | null;
+  /** "Ask again": asks the browser again and updates `status`. */
+  request(): Promise<void>;
+  /** True once the user has dismissed the notice on this device. */
+  dismissed: boolean;
+  /** "Dismiss": hides the notice and remembers it on this device. */
+  dismiss(): void;
 }
 
 /** What the hooks return once the database is ready. */
@@ -52,7 +74,7 @@ export interface StorageValue {
   hiddenPresets: HiddenPresetRepository;
   /** Increases after every successful write, so screens know to re-query (003a behavior 4). */
   dataVersion: number;
-  persistence: PersistentStorageResult | null;
+  persistence: PersistentStorage;
 }
 
 type ProviderState =
@@ -80,6 +102,18 @@ function errorText(error: unknown): string {
   return String(message ?? error);
 }
 
+/**
+ * Runs a persistence adapter call. A failure counts as 'unsupported' and never reaches storage
+ * (feature rule S3: denied never blocks, and a failed check or request changes nothing else).
+ */
+async function settle(call: () => Promise<PersistentStorageStatus>): Promise<PersistentStorageStatus> {
+  try {
+    return await call();
+  } catch {
+    return 'unsupported';
+  }
+}
+
 export function StorageProvider({
   children,
   renderLoading,
@@ -87,21 +121,24 @@ export function StorageProvider({
   open = openAppDatabase,
   now = Date.now,
   uuid = randomUUID,
+  checkPersistence = persistentStorageStatus,
   requestPersistence = requestPersistentStorage,
+  isNoticeDismissed = isStorageNoticeDismissed,
+  dismissNotice = dismissStorageNotice,
 }: StorageProviderProps) {
   const [state, setState] = useState<ProviderState>({ phase: 'loading' });
-  const [persistence, setPersistence] = useState<PersistentStorageResult | null>(null);
+  const [status, setStatus] = useState<PersistentStorageStatus | null>(null);
+  const [dismissed, setDismissed] = useState(() => isNoticeDismissed());
 
   // Each open attempt gets a number. Only the newest attempt may update state, so a stale open
   // that finishes after a retry is ignored.
   const attemptRef = useRef(0);
   const mountedRef = useRef(false);
-  const persistenceRequestedRef = useRef(false);
 
   // The latest injected functions, so `start` stays stable and the mount effect runs once.
-  const injectedRef = useRef({ open, now, uuid, requestPersistence });
+  const injectedRef = useRef({ open, now, uuid, checkPersistence, requestPersistence, dismissNotice });
   useEffect(() => {
-    injectedRef.current = { open, now, uuid, requestPersistence };
+    injectedRef.current = { open, now, uuid, checkPersistence, requestPersistence, dismissNotice };
   });
 
   const start = useCallback(() => {
@@ -131,30 +168,50 @@ export function StorageProvider({
             );
           },
         });
+
+        // Rule S3: the first drink logged into an empty log asks the browser for persistent
+        // storage, once. Whether the log was empty is read at startup, before this session's
+        // first add can count. This loads every drink, which is fine at the current data sizes.
+        // A cheap count would be better once the log grows. If the read fails, it counts as
+        // "not empty", so no prompt appears and storage isn't affected.
+        const logWasEmpty = repos.drinks
+          .listInRange({ start: Number.MIN_SAFE_INTEGER, end: Number.MAX_SAFE_INTEGER })
+          .then(
+            (rows) => rows.length === 0,
+            () => false,
+          );
+        let firstDrinkSeen = false;
+        const drinks: DrinkRepository = {
+          ...repos.drinks,
+          add: async (drink) => {
+            const entry = await repos.drinks.add(drink);
+            if (!firstDrinkSeen) {
+              firstDrinkSeen = true;
+              if (await logWasEmpty) {
+                // Not awaited, so the add returns while the browser may still be prompting.
+                void settle(() => injected.requestPersistence()).then((next) => {
+                  if (mountedRef.current) {
+                    setStatus(next);
+                  }
+                });
+              }
+            }
+            return entry;
+          },
+        };
+
         setState({
           phase: 'ready',
-          repos: { drinks: repos.drinks, userPresets: repos.userPresets, hiddenPresets: repos.hiddenPresets },
+          repos: { drinks, userPresets: repos.userPresets, hiddenPresets: repos.hiddenPresets },
           dataVersion: 0,
         });
 
-        // Once per app session, after the first successful open (rule S3). Its failure never
-        // affects storage, so it's kept apart from the open and its errors are caught here.
-        if (!persistenceRequestedRef.current) {
-          persistenceRequestedRef.current = true;
-          new Promise<PersistentStorageResult>((resolve) => resolve(injected.requestPersistence()))
-            .then(
-              (result) => {
-                if (mountedRef.current) {
-                  setPersistence(result);
-                }
-              },
-              () => {
-                if (mountedRef.current) {
-                  setPersistence('unsupported');
-                }
-              },
-            );
-        }
+        // Rule S3: check the status once the database is open. The check never prompts.
+        void settle(() => injected.checkPersistence()).then((next) => {
+          if (isCurrent()) {
+            setStatus(next);
+          }
+        });
       } catch (error) {
         if (!isCurrent()) {
           return;
@@ -178,6 +235,19 @@ export function StorageProvider({
     };
   }, [start]);
 
+  // "Ask again" (behavior 29): asks the browser again and shows the answer.
+  const request = useCallback(async () => {
+    const next = await settle(() => injectedRef.current.requestPersistence());
+    if (mountedRef.current) {
+      setStatus(next);
+    }
+  }, []);
+
+  const dismiss = useCallback(() => {
+    injectedRef.current.dismissNotice();
+    setDismissed(true);
+  }, []);
+
   if (state.phase === 'loading') {
     return <>{renderLoading()}</>;
   }
@@ -195,7 +265,7 @@ export function StorageProvider({
   const value: StorageValue = {
     ...state.repos,
     dataVersion: state.dataVersion,
-    persistence,
+    persistence: { status, request, dismissed, dismiss },
   };
   return <StorageContext.Provider value={value}>{children}</StorageContext.Provider>;
 }
@@ -234,7 +304,7 @@ export function useDataVersion(): number {
   return useRequiredStorage('useDataVersion').dataVersion;
 }
 
-/** The persistence request's result, or null while it's pending (feature rule S3). */
-export function usePersistentStorageResult(): PersistentStorageResult | null {
-  return useRequiredStorage('usePersistentStorageResult').persistence;
+/** The persistent storage status and the notice's state (feature rule S3, behavior 29). */
+export function usePersistentStorage(): PersistentStorage {
+  return useRequiredStorage('usePersistentStorage').persistence;
 }
