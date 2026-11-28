@@ -19,7 +19,7 @@ The daily guideline warning was added during clarification.
 
    > **May affect your sleep.** With this drink, you'd have about 48 mg in your system at bedtime (11:00 PM), above your 30 mg sleep threshold. Caffeine near bedtime can reduce sleep time and quality. This is an estimate.
 
-   During the sleep window, "at bedtime (11:00 PM)" becomes "before you wake (7:00 AM)". The text links to "About the estimates".
+   During the sleep window, "at bedtime (11:00 PM)" becomes "before you wake (7:00 AM)", using the wake time inferred from the user's sleep duration. The text links to "About the estimates".
 3. **Daily warning.** When the drink would bring that day's total past the daily guideline (rule W2), the screen shows:
 
    > **Above your daily guideline.** This drink would bring today's total to 455 mg, above your 400 mg daily guideline.
@@ -34,7 +34,7 @@ The daily guideline warning was added during clarification.
 
 - **W1. Sleep check.**
   - Skipped when no bedtime is set.
-  - Otherwise, let `now` be the current time and `W` be `sleepWindowFor(now, bedtime, wakeTime)` ([002 T5](../002-caffeine-model/spec.md#time)). The doses are the drinks from the [005 C2](../005-dashboard/spec.md#rules) lookback plus the candidate drink. When editing, the drink's saved version is replaced by its edited version.
+  - Otherwise, let `now` be the current time and `W` be `sleepWindowFor(now, bedtime, sleepMinutes)` ([002 T5](../002-caffeine-model/spec.md#time)). The doses are the drinks from the [005 C2](../005-dashboard/spec.md#rules) lookback plus the candidate drink. When editing, the drink's saved version is replaced by its edited version.
   - The check window is `[max(W.start, now), W.end)`.
   - Warn when `peakIn(doses, checkWindow, params).mg > sleepThresholdMg`.
   - The warning shows that peak value, and labels it "at bedtime" when `now < W.start`. Otherwise it labels it "before you wake".
@@ -76,10 +76,10 @@ There are no notifications in this feature, so nothing depends on platform permi
 
 ## Acceptance criteria
 
-1. **W1:** average profile, bedtime 23:00, wake time 07:00, no other drinks, and a 30 mg threshold. A 95 mg brewed coffee at 14:00 (9 hours before bedtime) gives about 28 mg at bedtime, and no warning. The same coffee at 15:00 gives about 32 mg and a sleep warning.
+1. **W1:** average profile, bedtime 23:00, 8 hours of sleep, no other drinks, and a 30 mg threshold. A 95 mg brewed coffee at 14:00 (9 hours before bedtime) gives about 28 mg at bedtime, and no warning. The same coffee at 15:00 gives about 32 mg and a sleep warning.
 2. **W1:** a drink logged at 22:45 still rising at bedtime: the warning uses the peak after 23:00, not the value at 23:00.
 3. **W1:** at 01:00 (inside the window), a 63 mg espresso (peak about 57 mg) warns with the "before you wake (7:00 AM)" wording.
-4. **W1:** no sleep warning when bedtime is not set.
+4. **W1:** no sleep warning when bedtime is not set. With a 0-minute sleep duration, the check uses the amount at bedtime ([002 Z1](../002-caffeine-model/spec.md#thresholds-and-zones)).
 5. **W2:** with 360 mg logged today and a 400 mg guideline, a 47 mg tea warns ("407 mg"), and a 25 mg green tea doesn't (385 mg). A drink backdated to yesterday is checked against yesterday's total.
 6. **W3:** with today already at 450 mg, a 15 mg decaf still warns.
 7. **Editing:** changing a logged 200 mg drink to 100 mg uses 100 mg, not 300 mg, in both checks.
