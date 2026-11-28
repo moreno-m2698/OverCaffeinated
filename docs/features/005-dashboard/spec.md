@@ -9,7 +9,7 @@ The top of the Today screen shows how much caffeine is estimated to be in the us
 ## Behavior
 
 1. **Now.** Large text: "About 120 mg in your system", with the effect zone label underneath, for example "Typical alertness range" ([002 Z4](../002-caffeine-model/spec.md#thresholds-and-zones)). Below 1 mg it says "Less than 1 mg in your system".
-2. **At bedtime.** When a bedtime is set: "At bedtime (11:00 PM): about 25 mg, below your 30 mg sleep threshold." Above the threshold, it says "above your 30 mg sleep threshold" and uses the warning color plus an icon, not color alone. During the sleep window (after bedtime, before wake time), the line reads "Until you wake (7:00 AM): up to 45 mg …", using the peak for the rest of the window. When no bedtime is set, the 004 "Set your bedtime" card is shown instead.
+2. **At bedtime.** When a bedtime is set: "At bedtime (11:00 PM): about 25 mg, below your 30 mg sleep threshold." Above the threshold, it says "above your 30 mg sleep threshold" and uses the warning color plus an icon, not color alone. During the sleep window (after bedtime, before the inferred wake time), the line reads "Until you wake (7:00 AM): up to 45 mg …", using the peak for the rest of the window. When no bedtime is set, the 004 "Set your bedtime" card is shown instead.
 3. **Today's total.** "Today: 205 of 400 mg daily guideline". It goes past 400 without capping, for example "Today: 450 of 400 mg", and then uses the warning color plus an icon.
 4. **Chart.**
    - A line of the estimated amount over the chart range (rule C1). It's solid up to now and dashed after now, labeled "projected".
@@ -24,8 +24,8 @@ The top of the Today screen shows how much caffeine is estimated to be in the us
 ## Rules
 
 - **C1. Chart range.**
-  - **Bedtime set:** let `W` be the relevant sleep window for now ([002 T5](../002-caffeine-model/spec.md#time)). The chart starts at the most recent wake time at or before `W.start`, and ends at `W.end`. In the usual case that's one waking day plus the night after it.
-  - **No bedtime:** the chart starts at the most recent wake time at or before now, and ends 24 hours later.
+  - **Bedtime set:** let `W` be the relevant sleep window for now ([002 T5](../002-caffeine-model/spec.md#time)). The chart starts at the end of the previous sleep window ([002 T7](../002-caffeine-model/spec.md#time)), which is that morning's inferred wake time. It ends at `W.end`. In the usual case that's one waking day plus the night after it.
+  - **No bedtime:** with no sleep window to anchor it, the chart covers the current day ([002 T3](../002-caffeine-model/spec.md#time)), from midnight to midnight.
   - **Early drinks:** in both cases, the start moves earlier to include any drink logged in the 6 hours before it.
 - **C2. Doses considered.** Every estimate, both here and in 006, uses every non-deleted drink from 72 hours before the moment being estimated (or before the chart start) up to that moment. After 72 hours even the `slower` profile (8-hour half-life) has cleared all but 0.2% of a dose, which is under 1 mg for any dose allowed by [003a S9](../003-drink-logging/a-drink-storage/spec.md#rules).
 - **C3. Sampling.** The curve is sampled every 5 minutes, with `curve` from 002 using the user's profile. "Now" and "at bedtime" use `amountAt` at those exact moments. The sleep-window peak uses `peakIn`.
@@ -50,7 +50,7 @@ export interface DashboardSummary {
   now: { at: EpochMs; mg: number; zone: EffectZone };
   sleep: null | {                       // null when no bedtime is set
     window: TimeRange;
-    inWindow: boolean;                  // true after bedtime, before wake time
+    inWindow: boolean;                  // true after bedtime, before the inferred wake time
     mg: number;                         // at bedtime, or the peak for the rest of the window when inWindow
     at: EpochMs;
     thresholdMg: number;
@@ -78,10 +78,15 @@ The screen calls `summarize` and renders. All the math lives in `src/domain/` (P
 
 ## Acceptance criteria
 
-1. **C1:** with bedtime 23:00 and wake time 07:00, at 14:00 the range is 07:00 today to 07:00 tomorrow. At 01:00 it's 07:00 yesterday to 07:00 today. With no bedtime, at 14:00 it's 07:00 today to 07:00 tomorrow. A drink at 05:30 moves the start to 05:30. The same cases pass with bedtime 01:00 and wake time 09:00.
+1. **C1:**
+   - With bedtime 23:00 and 8 hours of sleep, at 14:00 the range is 07:00 today to 07:00 tomorrow. At 01:00 it's 07:00 yesterday to 07:00 today.
+   - A drink at 05:30 moves the start to 05:30.
+   - The same cases pass with bedtime 01:00 and 8 hours (09:00 to 09:00).
+   - With a 0-minute sleep, at 14:00 the range is 23:00 yesterday to 23:00 today.
+   - With no bedtime, at 14:00 the range is 00:00 today to 00:00 tomorrow.
 2. **C2:** a 400 mg drink 71 hours ago is included. A drink 73 hours ago isn't. Soft-deleted drinks are never included.
 3. **C3:** `summarize` reports the same "now" value as `amountAt` from 002 for the same drinks and profile.
-4. **Behavior 2:** before bedtime, the reported value is the amount at bedtime. During the window, it's the peak from now to wake time.
+4. **Behavior 2:** before bedtime, the reported value is the amount at bedtime. During the window, it's the peak from now to the inferred wake time.
 5. **C4:** the axis maximum follows the rule, including when no drinks are logged (100 mg axis, flat line at 0).
 6. **C5:** with a 30 mg threshold, a bedtime value of 30.2 mg reads as "30.2 mg, above", 29.6 mg reads as "29.6 mg, below", and 25 mg reads as "25 mg, below".
 7. In the browser, logging a drink updates the number, the curve, and the bedtime line at once. Changing the profile in Settings changes the curve.
@@ -91,7 +96,7 @@ The screen calls `summarize` and renders. All the math lives in `src/domain/` (P
 ## Decisions
 
 - **D1. Draw the chart with `react-native-svg`.** It's supported by Expo on web, iOS, and Android, and one line chart doesn't justify a charting library. The research found `victory-native` needs Skia, Reanimated, and Gesture Handler, and found web support in `react-native-gifted-charts` unclear. The plan confirms that `react-native-svg`'s license allows redistribution.
-- **D2. The chart covers a waking day plus the night.** It ends at wake time instead of bedtime, so the user can see what's still in their body while they sleep. That's the point of the sleep warning.
+- **D2. The chart covers a waking day plus the night.** It ends at the inferred wake time instead of bedtime, so the user can see what's still in their body while they sleep. That's the point of the sleep warning.
 - **D3. No touch or hover readout in this feature.** The summary lines give the key values. Inspecting points on the chart can be added later.
 - **D4. 72-hour lookback (C2).** A fixed window keeps queries small. The amount it can leave out is under 1 mg, even for the slowest profile and the largest allowed dose.
 
