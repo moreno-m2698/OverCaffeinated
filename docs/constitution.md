@@ -2,7 +2,7 @@
 
 The principles that govern every spec, plan, decision, and line of code in this project. They hold no matter which feature is being built. Specific tools, phases, and numbers live in the other docs; this file says what those docs must respect.
 
-**Version:** 1.0.0 · **Status:** Draft, not yet ratified
+**Version:** 1.0.0
 
 ## Purpose
 
@@ -81,13 +81,13 @@ OverCaffeinated is a mobile and web app that helps people track their caffeine i
 - **Precedence:** this constitution, then specs and plans, then `CLAUDE.md`. When they conflict, the higher one wins. Between two specs or plans, the newer one wins, as Documentation standards describe.
 - **Principles, not details:** this file states principles only. Details live in specs and plans, so they never need to repeat each other.
 - **Compliance:** every spec and plan includes a check against these principles. A deliberate exception is recorded as a decision in that spec, explaining why.
-- **Amendments:** while this file is a draft, it's edited directly and stays at version 1.0.0. Once it's ratified, changing it requires a dated entry in the amendment log below and a version bump. Older docs the change contradicts get a pointer, as Documentation standards describe.
+- **Amendments:** changing this file requires a dated entry in the amendment log below and a version bump. Older docs the change contradicts get a pointer, as Documentation standards describe.
   - **Major:** a principle is removed or redefined.
   - **Minor:** a principle is added or materially expanded.
   - **Patch:** wording and clarifications.
 
 ## Amendment log
-The log starts when the constitution is ratified.
 
 | Version | Date | Change |
 |---|---|---|
+| 1.0.0 | 2026-11-27 | First version in force. |
