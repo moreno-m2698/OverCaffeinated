@@ -1,6 +1,6 @@
 # 001 Project setup: research
 
-Research for [spec.md](spec.md). Gathered on 2026-11-27 by a `researcher` subagent and reviewed by the orchestrator. Items marked **unverified** were not confirmed on an official page and must be checked during planning.
+Research for [spec.md](spec.md). Gathered on 2026-11-27 by a `researcher` subagent and reviewed by the orchestrator. The commands below are quoted as Expo's docs give them, with `npx`. This project uses pnpm ([spec D4](spec.md#decisions)), so `npx` becomes `pnpm dlx` or `pnpm exec`. Items marked **unverified** were not confirmed on an official page and must be checked during planning.
 
 ## Expo software development kit (SDK) and template
 
