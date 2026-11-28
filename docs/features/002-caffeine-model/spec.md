@@ -16,7 +16,10 @@ The user asked for the app to show "how much caffeine is in their system", and t
 - a cited default sleep threshold that users can adjust
 - effect zones on the chart and a daily intake warning
 
-During spec review (2026-11-27), the user chose a sleep duration instead of a wake time. The user enters how long they intend to sleep, in 5-minute steps from 0 minutes to 24 hours, and the app works out the wake time from it. They also kept the 30 mg sleep threshold default for now.
+During spec review (2026-11-27), the user chose a sleep duration instead of a wake time. The user enters how long they intend to sleep, in 5-minute steps from 0 minutes to 24 hours, and the app works out the wake time from it. They also kept the 30 mg sleep threshold default for now. In the same review, the user asked that:
+
+- bedtimes be on 5-minute steps only
+- the app show the resulting wake time, as it would be on a day without a daylight saving change, before the user confirms it
 
 ## Rules
 
@@ -57,6 +60,7 @@ Principle VI says rules change here first, then in code. Each rule has an identi
 - **T2. Local time zone.** Days and sleep windows are worked out in the device's current time zone at the moment of calculation. If the user travels, the windows follow the device.
 - **T3. A day** is a local calendar day, from 00:00 to the next 00:00. A day can be 23 or 25 hours long when daylight saving time (DST) starts or ends. Day boundaries are found with calendar arithmetic, never by adding 24 hours.
 - **T4. A sleep window** starts at a bedtime and lasts the user's sleep duration: `[bedtime, bedtime + duration)`.
+  - The bedtime's minute must be a multiple of 5 (:00, :05, … :55). Any other bedtime throws an error.
   - The duration is a whole number of minutes, a multiple of 5, from 0 to 1,440 (24 hours). Any other value throws an error.
   - The duration is elapsed time, so the inferred wake time is the bedtime plus that many real minutes, whatever the clocks do overnight (T6).
   - A 0-minute window is empty and contains no moments. A 1,440-minute window lasts 24 hours of elapsed time, which on most nights ends at the next bedtime.
@@ -69,6 +73,9 @@ Principle VI says rules change here first, then in code. Each rule has an identi
   - A bedtime that occurs twice (when clocks fall back) resolves to the first occurrence.
   - Because the duration is elapsed time (T4), the wake time's clock value moves by an hour on those nights. For example, 23:00 plus 8 hours ends at 08:00 on the night clocks spring forward, and at 06:00 on the night they fall back.
 - **T7. The previous sleep window** of a window is the one whose bedtime falls on the calendar date before that window's bedtime. The chart (feature 005) uses it to find where the waking day starts.
+- **T8. Previewed wake time.**
+  - The wake time shown before the user confirms (feature 004) is plain clock arithmetic: the bedtime plus the duration, wrapped at 24 hours, with a flag for whether it lands on the next day. Daylight saving is ignored.
+  - The real sleep window still uses elapsed time (T4 and T6). So on the two nights a year when the clocks change, the actual wake time is an hour off from the preview, and the settings screen says so.
 
 ### Thresholds and zones
 
@@ -124,6 +131,7 @@ export function dayContaining(at: EpochMs): TimeRange;    // T3
 export const SLEEP_MINUTES: { min: 0; max: 1440; step: 5 };                        // T4
 export function sleepWindowFor(at: EpochMs, bedtime: ClockTime, sleepMinutes: number): TimeRange; // T4–T6
 export function previousSleepWindow(window: TimeRange, bedtime: ClockTime, sleepMinutes: number): TimeRange; // T7
+export function previewWakeTime(bedtime: ClockTime, sleepMinutes: number): { time: ClockTime; nextDay: boolean }; // T8
 ```
 
 - Every cited constant carries a code comment naming its source and linking to this spec's rule ID.
@@ -150,7 +158,16 @@ Every criterion is an automated test that names the rule it covers.
     - Durations of 3, −5, and 1,445 minutes, and non-integers, throw an error.
 11. **T6:** a bedtime of 02:30 on the night DST starts resolves to 03:00. A bedtime of 01:30 on the night DST ends resolves to the first 01:30. Bedtime 23:00 plus 8 hours ends at 08:00 on the night DST starts, and at 06:00 on the night it ends.
 12. **T7:** the previous window of tonight's 23:00 window starts at 23:00 the night before, including across both DST changes.
-13. **Principle IV:** `src/domain/` passes the 001 boundary lint rules.
+13. **T8:** previewing the wake time gives:
+    - 23:00 + 480 min → 07:00, next day
+    - 01:00 + 480 min → 09:00, same day
+    - 22:30 + 90 min → 00:00, next day
+    - 23:00 + 0 min → 23:00, same day
+    - 23:00 + 1,440 min → 23:00, next day
+    - 23:00 + 480 min on the night DST starts → still 07:00, while the real window ends at 08:00
+
+    A bedtime of 23:02 throws (T4).
+14. **Principle IV:** `src/domain/` passes the 001 boundary lint rules.
 
 ## Platform behavior (Principle V)
 
@@ -170,6 +187,8 @@ Pure TypeScript with no platform code, so the behavior is identical on web, iPho
   - The duration goes in 5-minute steps from 0 minutes to 24 hours.
   - Feature 004 adds the setting and chooses its default.
   - Measuring the duration in elapsed time keeps "8 hours of sleep" true on nights when the clocks change (T6).
+  - The user then asked that bedtimes be on 5-minute steps only, and that the app show the resulting wake time, as on a day without a daylight saving change, before the user confirms it (T8, feature 004).
+- **D10. The preview ignores daylight saving, and the window doesn't.** The user asked for the preview to show a normal day's wake time. Keeping elapsed time for the real window means the sleep check still covers the full night the user plans to sleep, even when the clocks change. The settings screen explains the one-hour difference in a short note (Principle III).
 - **D9. No pregnancy-specific model or limits.** Pregnancy changes the half-life greatly (up to about 18 hours late in pregnancy) and has its own guidance, which varies by health body (European Food Safety Authority (EFSA) 200 mg, Health Canada 300 mg). The app doesn't model it. In settings and in the explanation of the daily guideline, the app says that people who are pregnant, trying to conceive, or breastfeeding should talk to their health care provider, as the FDA recommends.
 
 ## Constitution check
@@ -181,6 +200,6 @@ Pure TypeScript with no platform code, so the behavior is identical on web, iPho
 | III. Evidence-based and honest | Every number has a source in [research.md](research.md), with verification status and access dates. Unverified numbers set no defaults. D5 and D6 are disclosed as approximations. |
 | IV. One source of truth | All caffeine, day, and sleep-window logic lives once, here, in `src/domain/`. |
 | V. Degrades gracefully | Identical on every platform (see the platform section). |
-| VI. Rules, code, tests | Rules M1–M8, T1–T7, and Z1–Z4 are written here, and each has an automated test. |
+| VI. Rules, code, tests | Rules M1–M8, T1–T8, and Z1–Z4 are written here, and each has an automated test. |
 | VII. Simple, standard, free | A closed-form formula, sampling for peaks, and no libraries. |
 | VIII. Ready for the public | Not applicable (no UI). |
