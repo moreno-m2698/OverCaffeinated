@@ -94,7 +94,7 @@ ESLint enforces these, so a violation fails CI:
 5. At least one passing unit test exists in `src/domain/` and one rendering test exists for the placeholder screen. The rendering test checks the screen-reader label.
 6. The placeholder screen renders correctly in light and dark mode in the browser, and its text passes WCAG AA contrast in both.
 7. No example screens, assets, or packages from the template remain unless something uses them.
-8. `LICENSE` contains the MIT License text, naming the copyright holder the user specifies.
+8. `LICENSE` contains the MIT License text with the line `Copyright (c) 2026 The OverCaffeinated contributors` (D8).
 9. No secrets, signing keys, or generated local settings are committed.
 
 ## Decisions
@@ -106,6 +106,7 @@ ESLint enforces these, so a violation fails CI:
 - **D5. Run CI on GitHub Actions instead of EAS Workflows.** Expo documents EAS Workflows, which would be the standard choice. GitHub Actions is free for public repositories and needs no Expo account, while EAS Workflows' free-tier limits are unverified (Principle VII, $0). This is a deliberate exception to "standard over custom", and the reason is cost and simplicity.
 - **D6. Remove generated agent files the project doesn't use.** If `create-expo-app` generates an `AGENTS.md` or `.claude/settings.json`, the orchestrator reviews them. `AGENTS.md` is removed, because `CLAUDE.md` and the constitution already govern agent work and two sources would drift. `.claude/settings.json` is committed only if the user approves its contents. The project's `.claude/agents/` files are never overwritten.
 - **D7. Pin the Node.js version.** An `.nvmrc` holds the current Node.js long-term support (LTS) version, and CI reads it, so local and CI builds match.
+- **D8. Copyright holder: "The OverCaffeinated contributors".** The user chose this on 2026-11-27. It covers everyone who contributes under the same MIT terms, and it keeps a personal legal name out of the public license file.
 
 ## Contracts
 
@@ -130,7 +131,3 @@ ESLint enforces these, so a violation fails CI:
 
 - `expo-doctor` may fail in CI because of network errors. If that happens, the plan records how the step handles it. The check is never silently skipped.
 - The template on Expo's `main` branch lists a React Native prerelease. The project pins what `create-expo-app@latest` generates for Expo software development kit (SDK) 58.
-
-## Questions for the user
-
-1. Whose name goes in the MIT `LICENSE` copyright line: "Michael Moreno", or something else?
