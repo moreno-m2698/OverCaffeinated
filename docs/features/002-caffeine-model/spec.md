@@ -58,7 +58,7 @@ Principle VI says rules change here first, then in code. Each rule has an identi
 
 - **T1. Stored time.** Every moment is stored as milliseconds since the Unix epoch (Coordinated Universal Time (UTC)). Clock times such as bedtime are stored as local wall-clock `{ hour, minute }`.
 - **T2. Local time zone.** Days and sleep windows are worked out in the device's current time zone at the moment of calculation. If the user travels, the windows follow the device.
-- **T3. A day** is a local calendar day, from 00:00 to the next 00:00. A day can be 23 or 25 hours long when daylight saving time (DST) starts or ends. Day boundaries are found with calendar arithmetic, never by adding 24 hours.
+- **T3. A day** is a local calendar day, from the first moment of that calendar date to the first moment of the next. That's usually 00:00, but some time zones skip midnight when daylight saving time (DST) starts. On those dates the day starts at the first valid time, for example 01:00 in Chile on 2026-09-06. A day can be 23 or 25 hours long when DST starts or ends. Day boundaries are found with calendar arithmetic, never by adding 24 hours.
 - **T4. A sleep window** starts at a bedtime and lasts the user's sleep duration: `[bedtime, bedtime + duration)`.
   - The bedtime's minute must be a multiple of 5 (:00, :05, … :55). Any other bedtime throws an error.
   - The duration is a whole number of minutes, a multiple of 5, from 0 to 1,440 (24 hours). Any other value throws an error.
@@ -69,7 +69,7 @@ Principle VI says rules change here first, then in code. Each rule has an identi
   - With a 0-minute duration, no window contains `t`, so the relevant window is always the next one.
   - With a 24-hour duration, every moment is inside a window.
 - **T6. Daylight saving gaps and overlaps.**
-  - A bedtime that doesn't exist on a given date (skipped when clocks spring forward) resolves to the first valid minute after it.
+  - A bedtime that doesn't exist on a given date (skipped when clocks spring forward) moves forward by the length of the gap. For example, 02:30 on a night that jumps from 02:00 to 03:00 becomes 03:30. That's the same moment as 02:30 on the old clock. It's JavaScript's standard `Date` behavior and Temporal's default (`compatible`).
   - A bedtime that occurs twice (when clocks fall back) resolves to the first occurrence.
   - Because the duration is elapsed time (T4), the wake time's clock value moves by an hour on those nights. For example, 23:00 plus 8 hours ends at 08:00 on the night clocks spring forward, and at 06:00 on the night they fall back.
 - **T7. The previous sleep window** of a window is the one whose bedtime falls on the calendar date before that window's bedtime. The chart (feature 005) uses it to find where the waking day starts.
@@ -149,14 +149,14 @@ Every criterion is an automated test that names the rule it covers.
 6. **Z1:** `peakIn` finds the peak of a dose taken just before a window starts and still rising, returns the amount at `from` for an empty window, and `curve` includes the start and excludes the end.
 7. **Z2 check against the source:** a 107 mg dose taken 8.8 hours before bedtime (Gardiner 2023's coffee cutoff) leaves 32.5 ± 0.5 mg at bedtime under the `average` profile. That's just above the 30 mg default, so the default is slightly stricter than the cited cutoff (D5).
 8. **Z4:** `zoneFor` returns the right zone at each boundary (39.9, 40, 299.9, 300, 399.9, 400 mg). The zones cover 0 to infinity with no gaps or overlaps.
-9. **T3:** `dayContaining` returns a 23-hour day on the date DST starts and a 25-hour day on the date it ends (in `America/New_York`).
+9. **T3:** `dayContaining` returns a 23-hour day on the date DST starts and a 25-hour day on the date it ends (in `America/New_York`). In `America/Santiago` on 2026-09-06, the day starts at 01:00 and is 23 hours long.
 10. **T4 and T5:**
     - With bedtime 23:00 and an 8-hour duration, the window is 23:00 to 07:00. The moment 22:00 maps to tonight's window, 01:00 maps to the window that started last night, and 08:00 maps to tonight's window.
     - Bedtime 01:00 with 8 hours (01:00 to 09:00) works the same way.
     - With a 0-minute duration, 23:00 exactly maps to the next night's empty window.
     - With a 24-hour duration, every moment maps to the window that contains it.
     - Durations of 3, −5, and 1,445 minutes, and non-integers, throw an error.
-11. **T6:** a bedtime of 02:30 on the night DST starts resolves to 03:00. A bedtime of 01:30 on the night DST ends resolves to the first 01:30. Bedtime 23:00 plus 8 hours ends at 08:00 on the night DST starts, and at 06:00 on the night it ends.
+11. **T6:** a bedtime of 02:30 on the night DST starts resolves to 03:30 (in `Australia/Lord_Howe`, with its 30-minute shift, 02:10 resolves to 02:40). A bedtime of 01:30 on the night DST ends resolves to the first 01:30. Bedtime 23:00 plus 8 hours ends at 08:00 on the night DST starts, and at 06:00 on the night it ends.
 12. **T7:** the previous window of tonight's 23:00 window starts at 23:00 the night before, including across both DST changes.
 13. **T8:** previewing the wake time gives:
     - 23:00 + 480 min → 07:00, next day
@@ -189,6 +189,7 @@ Pure TypeScript with no platform code, so the behavior is identical on web, iPho
   - Measuring the duration in elapsed time keeps "8 hours of sleep" true on nights when the clocks change (T6).
   - The user then asked that bedtimes be on 5-minute steps only, and that the app show the resulting wake time, as on a day without a daylight saving change, before the user confirms it (T8, feature 004).
 - **D10. The preview ignores daylight saving, and the window doesn't.** The user asked for the preview to show a normal day's wake time. Keeping elapsed time for the real window means the sleep check still covers the full night the user plans to sleep, even when the clocks change. The settings screen explains the one-hour difference in a short note (Principle III).
+- **D11. Skipped bedtimes follow the JavaScript standard.** The approved spec first said a skipped bedtime resolves to the first valid minute after the gap (03:00). Planning research found that JavaScript's `Date`, and Temporal's default, shift it by the gap's length instead (03:30). During planning (2026-11-27), the user chose the standard behavior, which needs no custom code (Principle VII). It affects only bedtimes inside the skipped hour, one night a year. In the same review, T3 was reworded to cover time zones that skip midnight. That changes the wording only, not the behavior.
 - **D9. No pregnancy-specific model or limits.** Pregnancy changes the half-life greatly (up to about 18 hours late in pregnancy) and has its own guidance, which varies by health body (European Food Safety Authority (EFSA) 200 mg, Health Canada 300 mg). The app doesn't model it. In settings and in the explanation of the daily guideline, the app says that people who are pregnant, trying to conceive, or breastfeeding should talk to their health care provider, as the FDA recommends.
 
 ## Constitution check
