@@ -10,7 +10,7 @@ The settings the caffeine model and the warnings depend on: bedtime, sleep durat
 
 | Key | Type | Default | Allowed values | Used by |
 |---|---|---|---|---|
-| `bedtime` | `ClockTime \| null` | `null` (not set) | any time of day | 005 chart, 006 sleep warning |
+| `bedtime` | `ClockTime \| null` | `null` (not set) | any time of day on a 5-minute step (:00, :05, … :55) ([002 T4](../002-caffeine-model/spec.md#time)) | 005 chart, 006 sleep warning |
 | `sleepMinutes` | number | 480 (8 hours) | 0–1,440 minutes (0 to 24 hours), in steps of 5 ([002 T4](../002-caffeine-model/spec.md#time)) | the sleep window and inferred wake time ([002 T4](../002-caffeine-model/spec.md#time), [D8](../002-caffeine-model/spec.md#decisions)) |
 | `profile` | `ProfileId` | `average` | `faster`, `average`, `slower` ([002 M6](../002-caffeine-model/spec.md#caffeine-in-the-body)) | every estimate |
 | `sleepThresholdMg` | number | 30 ([002 Z2](../002-caffeine-model/spec.md#thresholds-and-zones)) | 5–150, in steps of 5 | 005, 006 |
@@ -24,10 +24,12 @@ Defaults come from the domain constants in 002, never from numbers copied into t
 ### Settings screen (`/settings`)
 
 1. **Sleep.**
-   - A bedtime picker, using the [003c `TimeField`](../003-drink-logging/c-log-drink/spec.md#contracts) adapter's clock-time mode.
+   - A bedtime picker, using the [003c `TimeField`](../003-drink-logging/c-log-drink/spec.md#contracts) adapter's clock-time mode, that only offers 5-minute steps.
    - A sleep-duration picker in hours and minutes, which only offers 5-minute steps from 0 minutes to 24 hours.
-   - The inferred wake time appears under the pickers, for example "You'll wake around 7:00 AM". It's worked out with the 002 sleep-window function, so it matches the chart and the warnings.
-   - Bedtime starts as "Not set" and can be cleared again. While it's not set, the screen says the sleep warning is off.
+   - **Preview.** As the user changes either picker, the screen shows the resulting wake time from [002 T8](../002-caffeine-model/spec.md#time). That's the wake time on a day without a daylight saving change, for example "You'd wake up at 7:00 AM the next day."
+   - A short note under the preview says that on the nights the clocks change, the wake time on the clock will be an hour earlier or later ([002 D10](../002-caffeine-model/spec.md#decisions)).
+   - **Confirm.** A "Confirm sleep schedule" button saves the bedtime and the duration together. Until the user confirms, the previously confirmed values stay in effect, and the screen marks the pickers as having unconfirmed changes. A "Cancel" action puts the pickers back to the confirmed values.
+   - Bedtime starts as "Not set". While it's not set, the screen says the sleep warning is off. A "Turn off sleep warnings" action clears the bedtime right away. Clearing needs no preview, because there's no wake time to show.
 2. **How fast you clear caffeine.**
    - Three choices, with plain descriptions:
      - Faster: about a 3.5-hour half-life
@@ -40,7 +42,7 @@ Defaults come from the domain constants in 002, never from numbers copied into t
    - The sleep threshold is described as "estimated caffeine still in your body at bedtime".
    - The daily guideline is described as "total caffeine consumed in a day".
 4. **Units.** "Match my device", "Milliliters (mL)", or "Fluid ounces (fl oz)".
-5. Every change is saved right away. There's no Save button. The Today screen, chart, and warnings use the new value without a reload.
+5. Every change outside the Sleep section is saved right away. The Sleep section saves only when the user confirms (behavior 1). Once saved, the Today screen, chart, and warnings use the new value without a reload.
 
 ### Today screen
 
@@ -89,12 +91,16 @@ export function validateSettings(input: unknown): Settings; // fills defaults, d
 // src/data/settings.ts
 export interface SettingsRepository {
   get(): Promise<Settings>;
-  set<K extends keyof Settings>(key: K, value: Settings[K]): Promise<void>; // throws on an invalid value
+  set<K extends Exclude<keyof Settings, 'bedtime' | 'sleepMinutes'>>(key: K, value: Settings[K]): Promise<void>; // throws on an invalid value
+  confirmSleep(bedtime: ClockTime, sleepMinutes: number): Promise<void>; // saves both in one transaction; throws on invalid values
+  clearBedtime(): Promise<void>;
 }
 export function useSettings(): { settings: Settings; set: SettingsRepository['set'] };
 
 // src/platform/TimeField: add a clock-time mode
-export interface ClockTimeFieldProps { label: string; value: ClockTime | null; onChange(value: ClockTime | null): void; allowClear?: boolean }
+export interface ClockTimeFieldProps { label: string; value: ClockTime | null; onChange(value: ClockTime | null): void; minuteStep: 5 }
+// minuteStep: web uses <input type="time" step="300">, native uses the picker's minute interval.
+// Either way, a value off the step is rounded to the nearest step before onChange.
 ```
 
 ## Platform behavior (Principle V)
@@ -110,10 +116,17 @@ No setting depends on a platform feature, so none needs to be hidden.
 ## Acceptance criteria
 
 1. **G1:** migration 3 is tested from an empty database and from versions 1 and 2, and existing drinks and presets survive.
-2. **G2:** `validateSettings` fills missing keys with defaults, replaces out-of-range values with defaults, and accepts every valid combination. A sleep duration that isn't a whole multiple of 5, or is outside 0–1,440 minutes, is rejected on `set`.
+2. **G2:** `validateSettings` fills missing keys with defaults, replaces out-of-range values with defaults, and accepts every valid combination. `confirmSleep` rejects a bedtime whose minute isn't a multiple of 5, and a sleep duration that isn't a whole multiple of 5 or is outside 0–1,440 minutes. A stored bedtime off the 5-minute step falls back to "Not set" (G2).
 3. **G3:** "Reset to default" stores the default value.
 4. Changing the profile, threshold, or limit updates every screen that uses it without a reload (tested once 005 and 006 exist; for this feature, tested through the hook).
-5. In the browser: set a bedtime, reload, and it's still set. Clear it, and the Today card appears.
+5. In the browser, the Sleep section works like this:
+   - Pick 23:00 and 8 hours, and the preview reads 7:00 AM the next day.
+   - Before confirming, reload: nothing was saved.
+   - Confirm, then reload: both values are kept.
+   - Change the duration and press Cancel: the confirmed values come back.
+   - "Turn off sleep warnings" clears the bedtime, and the Today card appears.
+   - The pickers offer only 5-minute steps.
+9. Until the user confirms, the chart and warnings keep using the previously confirmed bedtime and duration (a test through the hook).
 6. Switching units to fl oz changes the amount input's volume unit. Switching back to "Match my device" restores the device default.
 7. Every number on `/about` matches the 002 constants (a test renders the page and checks for them).
 8. Accessibility: the profile choices work as a labeled radio group, steppers announce their value and unit, everything works with the keyboard alone on the web, and both themes pass Web Content Accessibility Guidelines (WCAG) AA contrast.
@@ -123,7 +136,7 @@ No setting depends on a platform feature, so none needs to be hidden.
 - **D1. Bedtime starts unset.** The sleep warning should rest on the user's real bedtime, not a guess. Until it's set, the app says the warning is off and prompts the user to set it (behavior 7).
 - **D2. Key-value settings with natural keys.** Each setting is one row keyed by its name, with `updated_at` for future last-write-wins sync. Random identifiers and soft deletes, which the constitution asks for, fit records like drinks but not single settings. A setting is never deleted, only reset (G3), so there's nothing to soft-delete. This is a deliberate, recorded exception to Principle II's sync-ready rule.
 - **D3. Bounded adjustments.** The sleep threshold goes from 5 to 150 mg, and the daily guideline from 50 to 1,000 mg. The ranges cover sensitive and tolerant users while preventing values that would make a warning meaningless, such as 0 or 10,000. The bounds are design choices, not cited health limits, and the About page says so.
-- **D4. Instant save.** Changes apply immediately, with no Save button, matching platform settings screens on iOS and Android.
+- **D4. Instant save, except for sleep.** Most changes apply immediately, with no Save button, matching platform settings screens on iOS and Android. The Sleep section is the exception. The user asked to see the resulting wake time and confirm it before it takes effect. Saving bedtime and duration together also means a half-edited schedule never reaches the warnings.
 - **D5. Sleep duration instead of wake time, defaulting to 8 hours.** The user chose this during the 002 spec review (2026-11-27). See [002 D8](../002-caffeine-model/spec.md#decisions). The 8-hour default is the user's own example. It's a design choice, not a cited health recommendation, and the About page doesn't present it as one. The 0-to-24-hour range in 5-minute steps is also the user's choice.
 
 ## Constitution check
