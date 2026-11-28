@@ -333,6 +333,7 @@ export function usePersistentStorage(): {
   status: PersistentStorageStatus | null; // null until checked
   request(): Promise<void>;               // "Ask again"
   dismissed: boolean; dismiss(): void;
+  hasDrinks: boolean;                     // read-only: any drink ever logged (added for behavior 29; approved by the user 2026-11-28)
 };
 ```
 
