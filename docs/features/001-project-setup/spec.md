@@ -1,6 +1,6 @@
 # 001 Project setup: spec
 
-**Status:** Draft, awaiting user review · **Branch:** `feature/001-project-setup` · **Research:** [research.md](research.md)
+**Status:** Approved by the user (2026-11-27) · **Branch:** `feature/001-project-setup` · **Research:** [research.md](research.md)
 
 ## Summary
 

@@ -1,6 +1,6 @@
 # 001 Project setup: plan
 
-**Status:** Draft, awaiting user approval · **Spec:** [spec.md](spec.md) (approved 2026-11-27) · **Research:** [research.md](research.md), see [Planning research](research.md#planning-research)
+**Status:** Approved by the user (2026-11-27) · **Spec:** [spec.md](spec.md) (approved 2026-11-27) · **Research:** [research.md](research.md), see [Planning research](research.md#planning-research)
 
 ## Approach
 
