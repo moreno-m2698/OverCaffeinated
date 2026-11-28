@@ -126,10 +126,10 @@ No setting depends on a platform feature, so none needs to be hidden.
    - Change the duration and press Cancel: the confirmed values come back.
    - "Turn off sleep warnings" clears the bedtime, and the Today card appears.
    - The pickers offer only 5-minute steps.
-9. Until the user confirms, the chart and warnings keep using the previously confirmed bedtime and duration (a test through the hook).
 6. Switching units to fl oz changes the amount input's volume unit. Switching back to "Match my device" restores the device default.
 7. Every number on `/about` matches the 002 constants (a test renders the page and checks for them).
 8. Accessibility: the profile choices work as a labeled radio group, steppers announce their value and unit, everything works with the keyboard alone on the web, and both themes pass Web Content Accessibility Guidelines (WCAG) AA contrast.
+9. Until the user confirms, the chart and warnings keep using the previously confirmed bedtime and duration (a test through the hook).
 
 ## Decisions
 
