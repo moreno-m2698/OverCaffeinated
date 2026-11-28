@@ -85,6 +85,57 @@ These drinks have no official or manufacturer figure that was actually read. Use
 - USDA brewed coffee (95 mg per 8 fl oz) falls inside the FDA's 12 fl oz range once scaled to 8 fl oz (about 75–165 mg).
 - The Mayo Clinic caffeine table could not be read (HTTP 403). A copy hosted by another health system conflicts with search snippets, so Mayo isn't used.
 
+## Planning research
+
+Gathered on 2026-11-27 by three `researcher` subagents for [plan.md](plan.md), and reviewed by the orchestrator. Nobody ran code or a browser, so items marked **unverified** need a hands-on check (see the plan).
+
+### expo-sqlite on the web (read from the package source)
+
+- **Storage:** the persistent store is wa-sqlite's `AccessHandlePoolVFS`. It runs in a Web Worker and keeps its files in the Origin Private File System (OPFS) under `expo-sqlite/`. IndexedDB isn't used. (`web/worker.ts`, `web/wa-sqlite/AccessHandlePoolVFS.js`)
+- **SharedArrayBuffer:** only the synchronous (`*Sync`) calls create a `SharedArrayBuffer` (`web/WorkerChannel.ts`). The asynchronous calls don't. Whether async-only use works without cross-origin isolation is **unverified**.
+- **Maturity:** Expo lists Web as a supported platform, with no maturity label. The changelog's "15.2.0: Added web support" is the only marker.
+- **Headers:** the docs require `Cross-Origin-Embedder-Policy: credentialless` and `Cross-Origin-Opener-Policy: same-origin`. They're set in development through `metro.config.js` (`config.server.enhanceMiddleware`), along with `config.resolver.assetExts.push('wasm')`.
+- **Safari doesn't support `credentialless`.** MDN's browser compatibility data and caniuse show Chrome 96+ and Firefox 119+ supporting it, but Safari on macOS (through 27.3) and iOS (through 27.2) not supporting it. Safari has supported `require-corp` since 15.2.
+- **OPFS sync access handles:** Chrome 102, Firefox 111, Safari 15.2.
+- **Multiple tabs:** only one sync access handle can be open per file. A second one throws `NoModificationAllowedError` (MDN). wa-sqlite supports only one instance, and expo-sqlite has no tab check. So a second tab is expected to fail to open (**unverified** in a browser).
+- **Eviction:** OPFS counts toward the browser's storage quota, and clearing a site's data deletes it (MDN). WebKit grants persistent storage mostly to Home Screen web apps. Safari's 7-day rule lists IndexedDB and LocalStorage but not OPFS, so whether OPFS is covered is **unverified**.
+
+### Tests and identifiers
+
+- **`node:sqlite`:** "Stability: 1.2 - Release candidate" in Node.js 24.15 and later, with a synchronous API and no dependency. `sql.js` (WebAssembly, MIT license) is a fallback that needs no build approval. `better-sqlite3` needs pnpm's build-script approval.
+- **jest-expo:** the docs mention `-test.node.*` and `-test.web.*` file names, and mixing runners through Jest `projects`. The Node project's test patterns weren't read.
+- **UUIDs:** `expo-crypto`'s `randomUUID()` is documented for Android, iOS, and web.
+
+### User interface pieces
+
+- **Time pickers:**
+  - Native: Expo documents `@expo/ui/community/datetime-picker` for Android, iOS, and Expo Go, with no web support and no `minuteInterval`.
+  - Web: no native picker supports the web, so it uses the HyperText Markup Language (HTML) `<input type="time">`, whose `min` and `max` can't span midnight. That's why the spec adds a date choice. `datetime-local` would be a single control instead (a possible later change).
+- **Units on the web:** `expo-localization`'s `measurementSystem` "Is `null` on Web". `regionCode` is parsed from the locale on the web and "can be `null`".
+- **Decimal input:**
+  - React Native's `inputMode="decimal"` maps to the HTML `inputmode` on react-native-web.
+  - MDN recommends getting the locale's decimal separator from `Intl.NumberFormat.formatToParts`.
+  - Accepting both "." and "," makes "1,000" ambiguous.
+- **Announcements:** react-native-web's `announceForAccessibility` is an empty stub, while `aria-live` works on the web. On native, `AccessibilityInfo.announceForAccessibility` announces.
+- **Row actions:** react-native-web doesn't map `accessibilityActions`, so visible buttons are the portable choice.
+- **Testing screens:**
+  - `renderRouter` from `expo-router/testing-library` is built on React Native Testing Library, so it's native-only.
+  - Web component tests would need `@testing-library/react` (16.3.3, which supports React 19 on paper). It's unproven with jest-expo's web preset.
+  - React Native Testing Library notes that `waitFor` with fake timers is unreliable.
+- **Lists:** `ScrollView` renders every child at once, which suits fewer than 100 rows. `FlatList` renders lazily.
+
+### Preset values, rechecked
+
+- Confirmed by reading each source again:
+  - brewed coffee 95 (FoodData Central (FDC) 171890)
+  - single espresso 63 (FDC 171891)
+  - decaf 15 (FDA)
+  - black tea 47 (FDC 173227)
+  - green tea 25 (FDA)
+  - Red Bull 80 (manufacturer)
+- **Not yet confirmed:** double espresso (FDC 2710378), cola (FDC 2710541), diet cola (FDC 2710542), and dark chocolate (FDC 170273). The FDC application programming interface (API) returned HTTP 429 (rate limited) for about 12 hours.
+- If cola's record reads 9.00 mg per 100 g at 372 g, as the earlier research said, the value is 33 mg, not 34. The 34 mg figure is Coca-Cola's, which suits a branded item, not a generic one.
+
 ## Sources
 
 All accessed 2026-11-27.
@@ -115,3 +166,27 @@ All accessed 2026-11-27.
 - Red Bull, ingredients list: https://www.redbull.com/us-en/energydrink/red-bull-energy-drink-ingredients-list
 - FDA OTC monograph M011 (search snippet only): https://www.accessdata.fda.gov/drugsatfda_docs/omuf/monographs/OTC%20Monograph_M011-Stimulant%20Drug%20Products%20for%20OTC%20Human%20Use%2010.14.2022.pdf
 - Mayo Clinic caffeine table (not readable): https://www.mayoclinic.org/healthy-lifestyle/nutrition-and-healthy-eating/in-depth/caffeine/art-20049372
+
+### Planning
+
+- expo-sqlite source (web): https://github.com/expo/expo/tree/main/packages/expo-sqlite/web
+- expo-sqlite changelog: https://raw.githubusercontent.com/expo/expo/main/packages/expo-sqlite/CHANGELOG.md
+- MDN, Cross-Origin-Embedder-Policy: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cross-Origin-Embedder-Policy
+- MDN browser compatibility data, COEP: https://raw.githubusercontent.com/mdn/browser-compat-data/main/http/headers/Cross-Origin-Embedder-Policy.json
+- caniuse, COEP credentialless: https://caniuse.com/mdn-http_headers_cross-origin-embedder-policy_credentialless
+- MDN, `createSyncAccessHandle`: https://developer.mozilla.org/en-US/docs/Web/API/FileSystemFileHandle/createSyncAccessHandle
+- MDN, origin private file system: https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system
+- WebKit, storage policy updates (2023): https://webkit.org/blog/14403/updates-to-storage-policy/
+- wa-sqlite examples README: https://github.com/rhashimoto/wa-sqlite/blob/master/src/examples/README.md
+- Node.js `node:sqlite`: https://nodejs.org/docs/latest-v24.x/api/sqlite.html
+- sql.js: https://github.com/sql-js/sql.js
+- pnpm build settings: https://pnpm.io/settings/build
+- expo-crypto: https://docs.expo.dev/versions/latest/sdk/crypto/
+- Expo UI date-time picker: https://docs.expo.dev/versions/latest/sdk/ui/drop-in-replacements/datetimepicker/
+- expo-localization: https://docs.expo.dev/versions/latest/sdk/localization/
+- React Native `TextInput`: https://reactnative.dev/docs/textinput
+- react-native-web accessibility: https://necolas.github.io/react-native-web/docs/accessibility/
+- MDN, `Intl.NumberFormat.formatToParts`: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/NumberFormat/formatToParts
+- Expo Router testing: https://docs.expo.dev/router/reference/testing/
+- React Native Testing Library pull request 1366 (fake timers): https://github.com/callstack/react-native-testing-library/pull/1366
+- USDA FDC records 171890, 171891, 173227 (read): https://api.nal.usda.gov/fdc/v1/food/171890
