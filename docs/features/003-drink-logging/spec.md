@@ -87,12 +87,12 @@ During spec review (2026-11-27), the user also chose to:
     | `decaf-coffee-8floz` | Decaf coffee | 8 fl oz (237 mL) | 15 |
     | `black-tea-8floz` | Black tea | 8 fl oz (237 mL) | 47 |
     | `green-tea-8floz` | Green tea | 8 fl oz (237 mL) | 25 |
-    | `cola-12floz` | Cola | 12 fl oz can (355 mL) | 34 |
-    | `diet-cola-12floz` | Diet cola | 12 fl oz can (355 mL) | 45 |
+    | `cola-12floz` | Cola | 12 fl oz can (355 mL) | 33 |
+    | `diet-cola-12floz` | Diet cola | 12 fl oz can (355 mL) | 43 |
     | `red-bull-8-4floz` | Red Bull Energy Drink | 8.4 fl oz can (248 mL) | 80 |
     | `dark-chocolate-1oz` | Dark chocolate, 70–85% cacao | 1 oz (28 g) | 23 |
 
-    The derivation and source of each value are in [research.md](research.md#preset-caffeine-content). Before the plan that builds the presets is approved, every source is reopened and every value confirmed. A value that can't be confirmed is corrected, or its preset is dropped, and the plan says which. A drink from research's "left out" list can be added only if its value comes from an official or manufacturer source that was actually read.
+    The derivation and source of each value are in [research.md](research.md#preset-caffeine-content). Cola (34 → 33 mg) and diet cola (45 → 43 mg) were corrected during planning, as this behavior allows. See [research](research.md#preset-values-confirmed-from-usdas-dataset-files-2026-11-28). Before the plan that builds the presets is approved, every source is reopened and every value confirmed. A value that can't be confirmed is corrected, or its preset is dropped, and the plan says which. A drink from research's "left out" list can be added only if its value comes from an official or manufacturer source that was actually read.
 17. Built-in presets can't be edited or deleted, but they can be hidden (behavior 27).
 
 ### Caffeine-amount input (shared by custom drinks, editing, and My drinks)

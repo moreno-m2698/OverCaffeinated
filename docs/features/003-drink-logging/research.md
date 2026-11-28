@@ -136,6 +136,33 @@ Gathered on 2026-11-27 by three `researcher` subagents for [plan.md](plan.md), a
 - **Not yet confirmed:** double espresso (FDC 2710378), cola (FDC 2710541), diet cola (FDC 2710542), and dark chocolate (FDC 170273). The FDC application programming interface (API) returned HTTP 429 (rate limited) for about 12 hours.
 - If cola's record reads 9.00 mg per 100 g at 372 g, as the earlier research said, the value is 33 mg, not 34. The 34 mg figure is Coca-Cola's, which suits a branded item, not a generic one.
 
+### Preset values, confirmed from USDA's dataset files (2026-11-28)
+
+The FoodData Central (FDC) application programming interface (API) rate-limited the shared demo key again: 10 requests per hour, then a block of about 6 hours. With the user's permission, the orchestrator downloaded USDA's two official dataset files and read the raw comma-separated values (CSV) directly:
+
+- `FoodData_Central_sr_legacy_food_csv_2018-04.zip` (6.1 MB)
+- `FoodData_Central_survey_food_csv_2024-10-31.zip` (3.3 MB)
+
+Both files came from `fdc.nal.usda.gov/fdc-datasets/`.
+
+- **Basis:** the field descriptions in both downloads define `food_nutrient.amount` as the "Amount of the nutrient per 100g of food." The survey file keys nutrients by number, and caffeine is nutrient 262.
+- **Values:**
+
+| Preset | FDC record | Caffeine per 100 g | Portion (grams) | mg |
+|---|---|---|---|---|
+| Brewed coffee | 171890 (SR Legacy, 2019-04-01) | 40 | "cup (8 fl oz)" 237 | 94.8 → **95** |
+| Espresso, single | 171891 (SR Legacy, 2019-04-01) | 212 | "fl oz" 29.6 | 62.75 → **63** |
+| Espresso, double | 2710378 (Survey (FNDDS), 2022-10-28) | 212 | "1 espresso cup (2 fl oz)" 60 | 127.2 → **127** |
+| Black tea | 173227 (SR Legacy, 2019-04-01) | 20 | "cup (8 fl oz)" 237 | 47.4 → **47** |
+| Dark chocolate, 70–85% | 170273 (SR Legacy, 2019-04-01) | 80 | "oz" 28.35 | 22.68 → **23** |
+| Cola | 2710541 (Survey (FNDDS), 2022-10-28) | 9 | "1 can (12 fl oz)" 372 | 33.48 → **33** (corrected from 34) |
+| Diet cola | 2710542 (Survey (FNDDS), 2022-10-28) | 12 | "1 can (12 fl oz)" **360** | 43.2 → **43** (corrected from 45) |
+
+- **Why the colas changed:**
+  - The earlier cola figure, 34 mg, was Coca-Cola's own brand value. The generic preset uses USDA's value.
+  - The earlier diet cola figure used the regular cola's can weight (372 g). The diet cola record gives 360 g.
+- **Confirmed from their own pages on 2026-11-27:** decaf 15 mg and green tea 25 mg (FDA), and Red Bull 80 mg (manufacturer).
+
 ## Sources
 
 All accessed 2026-11-27.
@@ -190,3 +217,10 @@ All accessed 2026-11-27.
 - Expo Router testing: https://docs.expo.dev/router/reference/testing/
 - React Native Testing Library pull request 1366 (fake timers): https://github.com/callstack/react-native-testing-library/pull/1366
 - USDA FDC records 171890, 171891, 173227 (read): https://api.nal.usda.gov/fdc/v1/food/171890
+
+### Preset confirmation (2026-11-28)
+
+- USDA FDC, SR Legacy CSV (April 2018 release): https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_sr_legacy_food_csv_2018-04.zip
+- USDA FDC, Survey (FNDDS) CSV (2024-10-31 release): https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_survey_food_csv_2024-10-31.zip
+- USDA FDC API record 171890 (raw JSON, read directly): https://api.nal.usda.gov/fdc/v1/food/171890
+- USDA FDC API record 2710378 (raw JSON, read directly): https://api.nal.usda.gov/fdc/v1/food/2710378
