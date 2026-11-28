@@ -23,6 +23,11 @@ import {
 import type { DrinkEntry, DrinkRepository, RepositoryDeps } from '@/data/types';
 import type { PersistentStorageStatus } from '@/platform/storagePersistence';
 
+// The retry has its own tests (src/data/openWithRetry.test.ts). Here, open once so error
+// paths show at once.
+jest.mock('@/data/openWithRetry', () => ({
+  openWithRetry: (open: () => Promise<unknown>) => open(),
+}));
 jest.mock('@/data/db/expoSqlite', () => ({
   openAppDatabase: jest.fn(() => Promise.reject(new Error('not used in tests'))),
 }));

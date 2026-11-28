@@ -9,6 +9,7 @@ import { openAppDatabase } from '@/data/db/expoSqlite';
 import { migrate } from '@/data/db/migrations';
 import type { SqlDatabase } from '@/data/db/sql';
 import { classifyStorageError } from '@/data/errors';
+import { openWithRetry } from '@/data/openWithRetry';
 import { createRepositories } from '@/data/repositories';
 import type {
   DrinkRepository,
@@ -156,7 +157,8 @@ export function StorageProvider({
 
     void (async () => {
       try {
-        const db = await injected.open();
+        // Retry the page-load race where the previous page still holds the file handles.
+        const db = await openWithRetry(injected.open, isCurrent);
         await migrate(db);
         if (!isCurrent()) {
           return;
