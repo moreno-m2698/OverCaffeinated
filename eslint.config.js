@@ -25,6 +25,22 @@ const platformRestrictedSyntax = {
   message: platformMessage,
 };
 
+// Storage uses expo-sqlite's async API only (feature 003 rule S2, 003a A6). On the web, the
+// sync API needs cross-origin isolation, which the app doesn't send.
+const syncMessage =
+  "Storage must use expo-sqlite's async API (feature 003 rule S2). Call the Async version of the method (for example runAsync) instead of a method whose name ends in Sync.";
+
+const syncRestrictedSyntax = {
+  selector: 'CallExpression[callee.property.name=/Sync$/]',
+  message: syncMessage,
+};
+
+const syncRestrictedImport = {
+  name: 'expo-sqlite',
+  importNames: ['openDatabaseSync', 'deleteDatabaseSync'],
+  message: syncMessage,
+};
+
 const domainPackages = [
   'react',
   'react/**',
@@ -70,10 +86,10 @@ module.exports = defineConfig([
                 'Domain code must not import from src/data/, src/platform/, src/components/, or src/app/ (constitution Principle IV). Use a relative path within src/domain/ or the @/domain alias.',
             },
           ],
-          paths: [platformRestrictedImport],
+          paths: [platformRestrictedImport, syncRestrictedImport],
         },
       ],
-      'no-restricted-syntax': ['error', platformRestrictedSyntax],
+      'no-restricted-syntax': ['error', platformRestrictedSyntax, syncRestrictedSyntax],
     },
   },
 
@@ -97,10 +113,10 @@ module.exports = defineConfig([
                 'Data code must not import from src/app/ or src/components/. Storage code stays independent of the UI (spec: Folder layout).',
             },
           ],
-          paths: [platformRestrictedImport],
+          paths: [platformRestrictedImport, syncRestrictedImport],
         },
       ],
-      'no-restricted-syntax': ['error', platformRestrictedSyntax],
+      'no-restricted-syntax': ['error', platformRestrictedSyntax, syncRestrictedSyntax],
     },
   },
 
@@ -113,10 +129,25 @@ module.exports = defineConfig([
       'no-restricted-imports': [
         'error',
         {
-          paths: [platformRestrictedImport],
+          paths: [platformRestrictedImport, syncRestrictedImport],
         },
       ],
-      'no-restricted-syntax': ['error', platformRestrictedSyntax],
+      'no-restricted-syntax': ['error', platformRestrictedSyntax, syncRestrictedSyntax],
+    },
+  },
+
+  // Platform adapters may use Platform (rule 2), but storage still has to be async (S2).
+  // This block sets only the sync rules, so no other option is overridden.
+  {
+    files: ['src/platform/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [syncRestrictedImport],
+        },
+      ],
+      'no-restricted-syntax': ['error', syncRestrictedSyntax],
     },
   },
 ]);

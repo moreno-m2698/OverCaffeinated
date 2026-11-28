@@ -180,3 +180,45 @@ describe('data boundary (src/data/**)', () => {
     await expectAllowed("import { x } from '@/domain/x';\nexport const v = x;\n", file);
   });
 });
+
+describe('async-only storage (feature 003 rule S2, 003a A6)', () => {
+  const syncCall = "export async function run(db) {\n  db.runSync('x');\n}\n";
+  const syncImport = "import { openDatabaseSync } from 'expo-sqlite';\nexport const v = 1;\n";
+  const deleteImport = "import { deleteDatabaseSync } from 'expo-sqlite';\nexport const v = 1;\n";
+  const asyncCall = "export async function run(db) {\n  await db.runAsync('x');\n}\n";
+  const asyncImport = "import { openDatabaseAsync } from 'expo-sqlite';\nexport const v = 1;\n";
+
+  for (const file of ['src/data/x.ts', 'src/components/x.tsx', 'src/domain/x.ts', 'src/platform/x.ts']) {
+    test(`reports db.runSync(...) in ${file}`, async () => {
+      await expectReported(syncCall, file, 'no-restricted-syntax');
+    });
+
+    test(`reports openDatabaseSync import in ${file}`, async () => {
+      await expectReported(syncImport, file, 'no-restricted-imports');
+    });
+
+    test(`reports deleteDatabaseSync import in ${file}`, async () => {
+      await expectReported(deleteImport, file, 'no-restricted-imports');
+    });
+
+    test(`allows await db.runAsync(...) in ${file}`, async () => {
+      await expectAllowed(asyncCall, file);
+    });
+
+    // Domain code can't import expo at all (rule 1), so only the other folders can allow it.
+    if (!file.startsWith('src/domain/')) {
+      test(`allows openDatabaseAsync import in ${file}`, async () => {
+        await expectAllowed(asyncImport, file);
+      });
+    }
+  }
+
+  test('keeps the Platform rule alongside the sync rule in data', async () => {
+    await expectReported(
+      "import { Platform } from 'react-native';\nexport const v = Platform.OS;\n",
+      'src/data/x.ts',
+      'no-restricted-syntax'
+    );
+    await expectReported(syncCall, 'src/data/x.ts', 'no-restricted-syntax');
+  });
+});
