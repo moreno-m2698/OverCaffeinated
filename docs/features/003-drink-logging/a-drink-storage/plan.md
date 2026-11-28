@@ -1,6 +1,6 @@
 # 003a Drink storage: plan
 
-**Status:** Approved by the orchestrator (2026-11-28) · **Spec:** [spec.md](spec.md) · **Feature:** [spec](../spec.md), [plan](../plan.md) · **Research:** [003 research](../research.md#planning-research), feature [spec D2](../spec.md#decisions) (browser check)
+**Status:** Approved by the orchestrator (2026-11-28); T5 added for feature D19 and approved by the orchestrator (2026-11-28) · **Spec:** [spec.md](spec.md) · **Feature:** [spec](../spec.md), [plan](../plan.md) · **Research:** [003 research](../research.md#planning-research), feature [spec D2](../spec.md#decisions) (browser check)
 
 ## Approach
 
@@ -96,6 +96,21 @@ contracts (orchestrator) ──┬─► T1 migrations + Node test database ─�
   - `requestPersistentStorage()` is called once on the web.
   - Lint, type-check, `pnpm test`, `pnpm run doctor`, and `pnpm run build:web` pass.
 - **Depends on:** T2 and T3.
+
+### T5. Persistent storage status and the first-drink request (feature D19)
+
+- **Goal:** 003a behavior 3 as revised, and feature rule S3 as revised.
+- **Owns:**
+  - `src/platform/storagePersistence.ts` and `src/platform/storagePersistence.web.ts`, plus a new `storagePersistence.web.test.ts` if it's testable in the web project
+  - `src/data/StorageProvider.tsx` and `src/data/StorageProvider.test.native.tsx`
+- **Uses:** the feature spec's revised contracts for the adapter and `usePersistentStorage`.
+- **Done when:**
+  - 003a acceptance criterion 16 passes.
+  - The provider no longer calls `requestPersistentStorage()` at startup.
+  - The web adapter's `persistentStorageStatus()` uses `navigator.storage.persisted()`. Dismissal uses `localStorage` under the key `overcaffeinated.storageNoticeDismissed`, and any `localStorage` error counts as not dismissed.
+  - Native returns `unsupported`, and counts the notice as dismissed.
+  - Lint, type-check, `pnpm test`, `pnpm run doctor`, and `pnpm run build:web` pass.
+- **Depends on:** T4.
 
 ## Integration and testing (orchestrator)
 

@@ -1,6 +1,6 @@
 # 003a Drink storage: spec
 
-**Status:** Approved by the orchestrator (2026-11-28) · **Branch:** `feature/003a-drink-storage` · **Part of:** [003 drink logging](../spec.md) ([plan](../plan.md#a-drink-storage)) · **Research:** [003 research](../research.md)
+**Status:** Approved by the orchestrator (2026-11-28); revised for feature D19, approved by the orchestrator (2026-11-28) · **Branch:** `feature/003a-drink-storage` · **Part of:** [003 drink logging](../spec.md) ([plan](../plan.md#a-drink-storage)) · **Research:** [003 research](../research.md)
 
 ## Summary
 
@@ -29,7 +29,12 @@ From the [feature plan](../plan.md#a-drink-storage):
    - **Newer database** (S7): "This data was saved by a newer version of OverCaffeinated. Reload or update the app."
    - **Storage unavailable** (feature behavior 28, acceptance criteria 8 and 9): "OverCaffeinated couldn't open its storage. It may already be open in another tab, or this may be a private window, where browsers block storage. Close other OverCaffeinated tabs or use a normal window, then try again."
    - **Anything else:** "OverCaffeinated couldn't open its storage. Your data hasn't been changed."
-3. **Persistence request** (S3). After the database opens for the first time on the web, the app calls `requestPersistentStorage()` once and keeps the result in memory, for a later feature to show. Native does nothing.
+3. **Persistent storage** (feature rule S3, D19).
+   - After the database opens, the provider checks `persistentStorageStatus()`, which never prompts.
+   - After the first successful `add` into an empty drink log, it calls `requestPersistentStorage()` once and updates the status.
+   - `usePersistentStorage()` exposes `status`, `request()` (for "Ask again"), `dismissed`, and `dismiss()` for 003c's notice.
+   - A failed check or request counts as `unsupported` and never affects storage.
+   - Native always reports `unsupported`, and treats the notice as dismissed.
 4. **Writes notify readers.** Every successful write increases `useDataVersion()`, so screens re-query.
 
 ## Rules (specific to this subfeature)
@@ -66,6 +71,8 @@ From the [feature plan](../plan.md#a-drink-storage):
 The feature spec's storage contracts, unchanged: `SqlValue`, `SqlDatabase`, `Migration`, `MIGRATIONS`, `migrate`, `DrinkEntry`, `NewDrink`, `DrinkRepository` (including `recentPresetIds` and `logAgain`), `NewUserPreset`, `UserPresetRepository`, `HiddenPresetRepository`, `useDrinks`, `useUserPresets`, `useHiddenPresets`, `useDataVersion`, and `requestPersistentStorage`.
 
 `UserPreset` (returned by `UserPresetRepository`) is defined by 003b's contract file `src/domain/presets/types.ts`. Because 003a is built first, the orchestrator writes that one type file during 003a's contracts step, exactly as the feature spec gives it.
+
+From the feature spec, also: `PersistentStorageStatus`, `persistentStorageStatus`, `requestPersistentStorage`, `isStorageNoticeDismissed`, `dismissStorageNotice`, and `usePersistentStorage`.
 
 Additions internal to this subfeature, not shared:
 
@@ -114,6 +121,7 @@ These map to the feature spec's acceptance criteria. Each test names its feature
 13. (Feature 9) In the browser, a second tab shows the storage-unavailable screen, and the first tab keeps working.
 14. The error screen passes the accessibility criteria: a heading role, a labeled button, keyboard focus, and contrast in both themes.
 15. (A6) A lint test shows that `db.runSync(...)` and `import { openDatabaseSync } from 'expo-sqlite'` in `src/` are reported, and that async calls aren't.
+16. (Feature 30) Startup calls `persistentStorageStatus()` and never `requestPersistentStorage()`. The first `add` into an empty log calls `requestPersistentStorage()` exactly once, and later adds don't. `request()` calls it again and updates `status`. `dismiss()` sets `dismissed` and calls `dismissStorageNotice()`. On the web, a dismissal survives a reload.
 
 ## Decisions
 
