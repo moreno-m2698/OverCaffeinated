@@ -1,6 +1,6 @@
 # 002 Caffeine model: spec
 
-**Status:** Revised after user review (2026-11-27), awaiting approval · **Branch:** `feature/002-caffeine-model` · **Research:** [research.md](research.md) · **Builds on:** [001 project setup](../001-project-setup/spec.md)
+**Status:** Approved by the user (2026-11-27) · **Branch:** `feature/002-caffeine-model` · **Research:** [research.md](research.md) · **Builds on:** [001 project setup](../001-project-setup/spec.md)
 
 ## Summary
 
