@@ -64,6 +64,7 @@ From the [feature plan](../plan.md#c-logging-screens):
 
 - **C1. Day and totals come from the domain** (feature L1). "Today" is `dayContaining(now)`, and the total is `totalMgOf` of `listInRange(today)`. Screens do no date arithmetic.
 - **C2. Time limits are one function.** `loggedTimeError(at, now): 'too-early' | 'in-future' | null` in `src/domain/drinks/time.ts` decides the limits for the form and the field. Too early means `at < now − 24 h`, and in the future means `at > now + 1 min`.
+- **C2a. Editing older drinks.** On the edit screen, the time limits in C2 apply only when the user changes the time. A drink logged more than 24 hours ago keeps its original time when only its name or amount is edited. On the web, the Day choice then shows that drink's own date as a third option, so the original date is visible and kept. (Added during T1 review, approved by the orchestrator, 2026-11-28.)
 - **C3. Re-querying.** Screens re-query when `useDataVersion()` changes, when the day changes, and when the app becomes visible.
 - **C4. "Ever logged" check.** The storage notice needs to know whether any drink is logged. It reads the provider's record of whether the log was non-empty, so it doesn't load every drink a second time. 003a's provider tracks this for the first-drink request. This subfeature exposes it as read-only `hasDrinks` on `usePersistentStorage`, which is the only change to 003a's file. The user approved this contract addition on 2026-11-28.
 

@@ -65,6 +65,12 @@ export interface PersistentStorage {
   dismissed: boolean;
   /** "Dismiss": hides the notice and remembers it on this device. */
   dismiss(): void;
+  /**
+   * Read-only (feature 003c rule C4): true once the log has a drink, either from startup or from
+   * this session's first successful add. Tracked from the same startup check as the first-drink
+   * request, so it doesn't load the log again.
+   */
+  hasDrinks: boolean;
 }
 
 /** What the hooks return once the database is ready. */
@@ -129,6 +135,7 @@ export function StorageProvider({
   const [state, setState] = useState<ProviderState>({ phase: 'loading' });
   const [status, setStatus] = useState<PersistentStorageStatus | null>(null);
   const [dismissed, setDismissed] = useState(() => isNoticeDismissed());
+  const [hasDrinks, setHasDrinks] = useState(false);
 
   // Each open attempt gets a number. Only the newest attempt may update state, so a stale open
   // that finishes after a retry is ignored.
@@ -180,11 +187,21 @@ export function StorageProvider({
             (rows) => rows.length === 0,
             () => false,
           );
+        // Rule C4: the same startup read tells the notice whether any drink exists (a failed read
+        // counts as "not empty", as above).
+        void logWasEmpty.then((empty) => {
+          if (!empty && mountedRef.current) {
+            setHasDrinks(true);
+          }
+        });
         let firstDrinkSeen = false;
         const drinks: DrinkRepository = {
           ...repos.drinks,
           add: async (drink) => {
             const entry = await repos.drinks.add(drink);
+            if (mountedRef.current) {
+              setHasDrinks(true);
+            }
             if (!firstDrinkSeen) {
               firstDrinkSeen = true;
               if (await logWasEmpty) {
@@ -265,7 +282,7 @@ export function StorageProvider({
   const value: StorageValue = {
     ...state.repos,
     dataVersion: state.dataVersion,
-    persistence: { status, request, dismissed, dismiss },
+    persistence: { status, request, dismissed, dismiss, hasDrinks },
   };
   return <StorageContext.Provider value={value}>{children}</StorageContext.Provider>;
 }
