@@ -1,4 +1,4 @@
-import { RECENT_DAYS, RECENT_LIMIT, recentPresets } from '@/domain/presets/recent';
+import { RECENT_DAYS, RECENT_LIMIT, recentPresets, recentSince } from '@/domain/presets/recent';
 import { BUILTIN_PRESETS } from '@/domain/presets/builtin';
 import type { Preset, UserPreset } from '@/domain/presets/types';
 
@@ -84,5 +84,12 @@ describe('recentPresets (003 P4, 003b B4)', () => {
 
   it('returns an empty list when there are no IDs', () => {
     expect(recentPresets([], [A, B], [])).toEqual([]);
+  });
+});
+
+describe('recentSince', () => {
+  it('starts the Recent window RECENT_DAYS before now (P4)', () => {
+    const now = Date.UTC(2026, 10, 28, 12);
+    expect(recentSince(now)).toBe(now - 30 * 24 * 60 * 60 * 1000);
   });
 });

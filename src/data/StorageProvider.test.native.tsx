@@ -23,6 +23,11 @@ import {
 import type { DrinkEntry, DrinkRepository, RepositoryDeps } from '@/data/types';
 import type { PersistentStorageStatus } from '@/platform/storagePersistence';
 
+// The retry has its own tests (src/data/openWithRetry.test.ts). Here, open once so error
+// paths show at once.
+jest.mock('@/data/openWithRetry', () => ({
+  openWithRetry: (open: () => Promise<unknown>) => open(),
+}));
 jest.mock('@/data/db/expoSqlite', () => ({
   openAppDatabase: jest.fn(() => Promise.reject(new Error('not used in tests'))),
 }));
@@ -431,6 +436,57 @@ describe('persistent storage (003a behavior 3, feature rule S3)', () => {
 
     expect(await screen.findByText('status unsupported')).toBeTruthy();
     expect(screen.getByText('App ready')).toBeTruthy();
+  });
+});
+
+/**
+ * Shows whether any drink is logged, from the read-only hasDrinks flag (feature 003c rule C4). It
+ * also captures the drink repository, so a test logs through this provider and not a stale one.
+ */
+function HasDrinksProbe() {
+  const drinks = useDrinks();
+  const persistence = usePersistentStorage();
+  useEffect(() => {
+    captured = { drinks, persistence };
+  });
+  return <Text>{persistence.hasDrinks ? 'logged: yes' : 'logged: no'}</Text>;
+}
+
+describe('hasDrinks (feature 003c rule C4)', () => {
+  it('003c-C4: is false with an empty log at startup', async () => {
+    await renderProvider(<HasDrinksProbe />);
+
+    expect(await screen.findByText('logged: no')).toBeTruthy();
+    // Let the startup read settle, so a late "true" would show up.
+    await act(async () => {});
+    expect(screen.getByText('logged: no')).toBeTruthy();
+  });
+
+  it('003c-C4: is true at startup when drinks already exist', async () => {
+    startingDrinks = [drinkEntry()];
+
+    await renderProvider(<HasDrinksProbe />);
+
+    expect(await screen.findByText('logged: yes')).toBeTruthy();
+  });
+
+  it('003c-C4: becomes true after the first successful add', async () => {
+    await renderProvider(<HasDrinksProbe />);
+    expect(await screen.findByText('logged: no')).toBeTruthy();
+
+    await logDrink();
+
+    expect(await screen.findByText('logged: yes')).toBeTruthy();
+  });
+
+  it('003c-C4: stays true after later adds', async () => {
+    await renderProvider(<HasDrinksProbe />);
+    expect(await screen.findByText('logged: no')).toBeTruthy();
+
+    await logDrink();
+    await logDrink();
+
+    expect(await screen.findByText('logged: yes')).toBeTruthy();
   });
 });
 

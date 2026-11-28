@@ -47,6 +47,8 @@ export default function RootLayout() {
             <Stack.Screen name="my-drinks/index" options={{ title: 'My drinks' }} />
             <Stack.Screen name="my-drinks/new" options={{ title: 'Add to My drinks' }} />
             <Stack.Screen name="my-drinks/[id]" options={{ title: 'Edit drink' }} />
+            <Stack.Screen name="add" options={{ title: 'Add drink' }} />
+            <Stack.Screen name="drink/[id]" options={{ title: 'Edit drink' }} />
           </Stack>
         </UndoProvider>
       </ThemeProvider>

@@ -54,6 +54,7 @@ From the [feature plan](../plan.md#a-drink-storage):
 
     One kind covers them all, because Safari reports the same error for a second tab and a private window.
   - `unknown`: anything else.
+- **A2a. Retrying the page-load race.** On a full page load, the previous page's storage worker can still hold the database's file handles for a moment, so the first open fails as `storage-unavailable` even with one tab open. The provider retries only that kind, after 150, 300, 600, and 1,200 ms, before showing the error screen. A real second tab still gets the error screen, about 2.25 s later. (Found in the 003c browser test: 2 of about 6 page loads failed before the fix, and 0 of 8 after. Approved by the orchestrator, 2026-11-28.)
 - **A3. Hidden presets.**
   - `hide(presetId)` inserts a row, or restores the soft-deleted one, so there's at most one live row per preset ID.
   - `show(presetId)` soft-deletes the live row.

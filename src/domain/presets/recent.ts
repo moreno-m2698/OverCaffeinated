@@ -10,6 +10,19 @@ export const RECENT_DAYS = 30;
 /** At most this many presets appear in Recent (feature rule P4). */
 export const RECENT_LIMIT = 5;
 
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+/**
+ * How many preset IDs to ask storage for. More than RECENT_LIMIT, so hidden or deleted presets
+ * can be skipped and Recent still fills up to RECENT_LIMIT (feature rule P4).
+ */
+export const RECENT_FETCH_LIMIT = 25;
+
+/** The start of the Recent window: RECENT_DAYS before `now` (feature rule P4, rule L1). */
+export function recentSince(now: number): number {
+  return now - RECENT_DAYS * MS_PER_DAY;
+}
+
 /**
  * Maps recently logged preset IDs, in their given order, to presets.
  *
