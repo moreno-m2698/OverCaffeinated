@@ -28,8 +28,8 @@ Following [Split features](../../../CLAUDE.md#split-features), this plan lists t
   - behaviors 24 (the data side of copies) and 28
   - rules S1–S11
   - the data parts of behaviors 4, 7, 15, 23, 25, and 27: `logAgain`, `recentPresetIds`, soft delete and restore, and the hidden-preset rows
-- **Acceptance criteria:** 1–9; the data-layer parts of 5, 12, and 14; and the storage part of 23.
-- **Contracts it provides:** from the spec's contracts, `SqlDatabase`, `Migration`/`MIGRATIONS`/`migrate`, `DrinkEntry`/`NewDrink`/`DrinkRepository`, `NewUserPreset`/`UserPresetRepository`, `HiddenPresetRepository`, the storage provider hooks (`useDrinks`, `useUserPresets`, `useHiddenPresets`, `useDataVersion`), and `requestPersistentStorage`.
+- **Acceptance criteria:** 1–9; the data-layer parts of 5, 12, and 14; the storage part of 23; and 30 (when to ask for permanent storage, added with D19).
+- **Contracts it provides:** from the spec's contracts, `PersistentStorageStatus`, `persistentStorageStatus`, `isStorageNoticeDismissed`, `dismissStorageNotice`, `usePersistentStorage`, `SqlDatabase`, `Migration`/`MIGRATIONS`/`migrate`, `DrinkEntry`/`NewDrink`/`DrinkRepository`, `NewUserPreset`/`UserPresetRepository`, `HiddenPresetRepository`, the storage provider hooks (`useDrinks`, `useUserPresets`, `useHiddenPresets`, `useDataVersion`), and `requestPersistentStorage`.
 - **Uses from 002:** `EpochMs` and `TimeRange`.
 - **Gate (spec D2):** before the orchestrator approves 003a's plan, a hands-on browser check must pass (see [Browser check](#browser-check-for-spec-d2)).
 
@@ -45,9 +45,9 @@ Following [Split features](../../../CLAUDE.md#split-features), this plan lists t
 ### c. Logging screens
 
 - **Covers:**
-  - behaviors 1–15 (with behavior 13's check used again in 26)
+  - behaviors 1–15 (with behavior 13's check used again in 26), and 29 (the storage notice, added with D19)
   - rules L1 and L2
-- **Acceptance criteria:** 17–25, plus 26–29 for its screens.
+- **Acceptance criteria:** 17–25 and 31, plus 26–29 for its screens.
 - **Contracts it provides:** `TimeFieldProps` and its native and web adapters, `totalMgOf`, `toDoses`, and the routes `/`, `/add`, and `/drink/[id]`.
 
 ### Contracts shared between subfeatures
