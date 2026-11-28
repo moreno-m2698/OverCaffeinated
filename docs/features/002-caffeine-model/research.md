@@ -79,6 +79,48 @@ All of these are **doses consumed**, not amounts remaining in the body. The spec
 | Pregnant, trying to conceive, or breastfeeding | "we recommend talking to your health care provider" | FDA, "Spilling the Beans" | Verified |
 | Moderate intake | "up to 400 mg/day" | NASEM 2014 | Verified |
 
+## Planning research
+
+Gathered on 2026-11-27 by a `researcher` subagent for [plan.md](plan.md). The orchestrator checked the key `Date` behaviors directly in Node.js 24 (V8).
+
+### JavaScript `Date` across daylight saving changes
+
+- Under ECMA-262's `UTC(t)` operation, a local time that occurs twice uses the offset from before the transition, which is the earlier instant. A skipped local time also uses the offset from before the gap, so the result lands after the gap, shifted by the gap's length. Temporal's default `compatible` disambiguation gives the same results.
+- Checked in Node.js 24.14 (V8):
+  - In `America/New_York`, `new Date(2026, 2, 8, 2, 30)` gives 03:30 EDT, and `new Date(2026, 10, 1, 1, 30)` gives the first (EDT) 01:30. 2026-03-08 is 23 hours long.
+  - In `America/Santiago`, `new Date(2026, 8, 6)` gives 01:00, because midnight is skipped. 2026-09-06 is 23 hours long, and 2026-04-04 is 25 hours long.
+  - In `Australia/Lord_Howe`, `new Date(2026, 9, 4, 2, 10)` gives 02:40, after the 30-minute gap.
+- Older bug reports (Firefox bug 1317364 and WebKit bug 130967, from 2014–2016) show that engines once disagreed about skipped times. Current Firefox, Safari (JavaScriptCore), and Hermes behavior is **unverified**.
+
+### Test time zones and their 2026 changes
+
+| Zone | Change | Source |
+|---|---|---|
+| `America/New_York` | Starts 2026-03-08 02:00 → 03:00. Ends 2026-11-01 02:00 → 01:00. | tz database `Rule US` |
+| `Europe/London` | Starts 2026-03-29 01:00 → 02:00. Ends 2026-10-25 02:00 → 01:00. | timeanddate.com |
+| `Australia/Sydney` | Ends 2026-04-05 03:00 → 02:00. Starts 2026-10-04 02:00 → 03:00. | timeanddate.com |
+| `Australia/Lord_Howe` | Ends 2026-04-05 02:00 → 01:30. Starts 2026-10-04 02:00 → 02:30 (30-minute shift). | tz database `Rule LH`, timeanddate.com |
+| `America/Santiago` | Starts 2026-09-06 00:00 → 01:00 (midnight skipped). Ends 2026-04-05 00:00 → 2026-04-04 23:00. | tz database `Rule Chile`, timeanddate.com |
+| `Asia/Tokyo` | No daylight saving (control). | Well known. **Unverified** in this research. |
+
+Cuba (`America/Havana`) reportedly cancelled its 2026-11-01 change at short notice, and Beirut's 2026 dates were preliminary. Neither zone is used in tests.
+
+### Setting the time zone in tests
+
+- Node.js applies `process.env.TZ = ...` at runtime from v13 (POSIX) and v16.2 (Windows).
+- Jest sandboxes `process.env` inside test files, so a test can't change the zone (Jest issue 9856). The zone has to be set before the workers start, either in `globalSetup` or in the environment of the process that runs Jest. Whether workers inherit a value set in `globalSetup` is **unverified**. A sentinel test catches a wrong zone.
+- `TZ=... jest` in an npm script doesn't work on Windows. Spawning Jest from a small Node.js script, with `TZ` in the child's environment, works everywhere without a dependency.
+
+### Hermes and Temporal
+
+- Hermes caches local time-zone offsets. PR 1693 (merged 2025-06-11) re-checks the cache only on a cache miss, so a clock change while the app is open could leave a stale offset. This matters for the iPhone phase, not the web.
+- Hermes supports `Intl.DateTimeFormat`, but its `resolvedOptions()` fields have open issues. The domain code relies only on `Date`'s local getters (rule T2).
+- Temporal is Stage 4 and ships in Firefox 139, Chrome 144, and Node.js 26. It isn't in Node.js 24 (checked: `typeof Temporal` is `undefined`), Safari, or Hermes, so the code doesn't use it.
+
+### Numerical note
+
+With `kₐ = 5` per hour and `kₑ` at most `ln 2 / 3.5` per hour, `kₐ − kₑ` is at least 4.80 per hour. The formula has no cancellation problem. The peak times (40.3, 44.3, and 49.5 minutes) and the 107 mg check (32.49 mg) were recomputed by hand and match the spec.
+
 ## Sources
 
 All accessed 2026-11-27.
@@ -99,3 +141,21 @@ All accessed 2026-11-27.
 - Health Canada, "Health Canada is advising Canadians about safe levels of caffeine consumption" (2017): https://recalls-rappels.canada.ca/en/alert-recall/health-canada-advising-canadians-about-safe-levels-caffeine-consumption
 - EFSA, caffeine topic page: https://www.efsa.europa.eu/en/topics/topic/caffeine
 - Unverified, blocked during research: StatPearls "Caffeine" (https://www.ncbi.nlm.nih.gov/books/NBK519490/), IOM 2001 (https://nap.nationalacademies.org/read/10219), EFSA 2015 opinion (https://www.efsa.europa.eu/en/efsajournal/pub/4102), EFSA explainer (https://www.efsa.europa.eu/sites/default/files/corporate_publications/files/efsaexplainscaffeine150527.pdf)
+- ECMA-262, dates and the `UTC(t)` operation: https://tc39.es/ecma262/multipage/numbers-and-dates.html
+- MDN, `Temporal.ZonedDateTime.from` (disambiguation): https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Temporal/ZonedDateTime/from
+- Temporal proposal: https://github.com/tc39/proposal-temporal
+- Node.js 26 release (Temporal): https://nodejs.org/en/blog/release/v26.0.0
+- Node.js `TZ` environment variable: https://nodejs.org/docs/latest-v24.x/api/cli.html#tz
+- Jest issue 9856 (`process.env.TZ` in tests): https://github.com/jestjs/jest/issues/9856
+- Jest `globalSetup`: https://jestjs.io/docs/configuration#globalsetup-string
+- Hermes PR 1693 (time-zone cache): https://github.com/facebook/hermes/pull/1693
+- Hermes `Intl` support: https://github.com/facebook/hermes/blob/main/doc/IntlAPIs.md
+- Firefox bug 1317364: https://bugzilla.mozilla.org/show_bug.cgi?id=1317364
+- WebKit bug 130967: https://bugs.webkit.org/show_bug.cgi?id=130967
+- tz database, North America: https://raw.githubusercontent.com/eggert/tz/main/northamerica
+- tz database, South America: https://raw.githubusercontent.com/eggert/tz/main/southamerica
+- tz database, Australasia: https://raw.githubusercontent.com/eggert/tz/main/australasia
+- timeanddate.com, Santiago 2026: https://www.timeanddate.com/time/change/chile/santiago?year=2026
+- timeanddate.com, London 2026: https://www.timeanddate.com/time/change/uk/london?year=2026
+- timeanddate.com, Sydney 2026: https://www.timeanddate.com/time/change/australia/sydney?year=2026
+- timeanddate.com, Lord Howe 2026: https://www.timeanddate.com/time/change/australia/lord-howe?year=2026
