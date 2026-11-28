@@ -13,6 +13,11 @@ import {
 import type { EpochMs } from '@/domain/types';
 import { useTheme } from '@/theme/useTheme';
 
+// react-native-web styles its own Text but not plain DOM elements, which would fall back to the
+// browser's serif default. This is the system font stack react-native-web uses.
+const SYSTEM_FONT =
+  '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+
 export interface TimeFieldProps {
   label: string;
   value: EpochMs;
@@ -105,7 +110,7 @@ export function TimeField({ label, value, min, max, onChange }: TimeFieldProps) 
     width: '100%',
     minHeight: 44,
     fontSize: 16,
-    fontFamily: 'inherit',
+    fontFamily: SYSTEM_FONT,
     padding: '8px 12px',
     borderRadius: 8,
     border: `1px solid ${theme.colors.border}`,
@@ -113,10 +118,13 @@ export function TimeField({ label, value, min, max, onChange }: TimeFieldProps) 
     color: theme.colors.text,
     colorScheme: theme.scheme,
   };
+  // Matches the app's other form labels (DrinkForm: 16 px, weight 600, text color).
   const labelStyle: CSSProperties = {
     display: 'block',
+    fontFamily: SYSTEM_FONT,
     fontSize: 16,
-    color: theme.colors.textMuted,
+    fontWeight: 600,
+    color: theme.colors.text,
     marginBottom: 4,
   };
   const group: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 12 };

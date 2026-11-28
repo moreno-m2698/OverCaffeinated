@@ -202,6 +202,8 @@ export function DrinkForm({ mode, initial, showSaveToMyDrinks, onSubmit }: Drink
           <Text style={[styles.label, { color: colors.text, flex: 1 }]}>Save to My drinks</Text>
           <Switch
             accessibilityLabel="Save to My drinks"
+            // react-native-web doesn't pass accessibilityLabel through on Switch.
+            aria-label="Save to My drinks"
             accessibilityRole="switch"
             value={saveToMyDrinks}
             onValueChange={setSaveToMyDrinks}
