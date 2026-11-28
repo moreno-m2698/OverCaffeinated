@@ -1,6 +1,6 @@
 # 003 Drink logging: spec
 
-**Status:** Draft, awaiting user review · **Branch:** `feature/003-drink-logging` · **Research:** [research.md](research.md) · **Builds on:** [001 project setup](../001-project-setup/spec.md), [002 caffeine model](../002-caffeine-model/spec.md)
+**Status:** Approved by the user (2026-11-27) · **Branch:** `feature/003-drink-logging` · **Research:** [research.md](research.md) · **Builds on:** [001 project setup](../001-project-setup/spec.md), [002 caffeine model](../002-caffeine-model/spec.md)
 
 ## Summary
 
