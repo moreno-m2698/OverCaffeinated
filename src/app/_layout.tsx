@@ -3,6 +3,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { StorageErrorScreen } from '@/components/StorageErrorScreen';
+import { UndoProvider } from '@/components/UndoBar';
 import { StorageProvider } from '@/data/StorageProvider';
 import { useTheme } from '@/theme/useTheme';
 
@@ -33,16 +34,21 @@ export default function RootLayout() {
       renderError={(props) => <StorageErrorScreen {...props} />}>
       <ThemeProvider value={navigationTheme}>
         <StatusBar style="auto" />
-        <Stack
-          screenOptions={{
-            contentStyle: { backgroundColor: colors.background },
-            headerStyle: { backgroundColor: colors.background },
-            headerTintColor: colors.text,
-            headerTitleStyle: { color: colors.text },
-          }}>
-          {/* The page shows its own heading, so the index route hides the header. */}
-          <Stack.Screen name="index" options={{ headerShown: false }} />
-        </Stack>
+        <UndoProvider>
+          <Stack
+            screenOptions={{
+              contentStyle: { backgroundColor: colors.background },
+              headerStyle: { backgroundColor: colors.background },
+              headerTintColor: colors.text,
+              headerTitleStyle: { color: colors.text },
+            }}>
+            {/* The page shows its own heading, so the index route hides the header. */}
+            <Stack.Screen name="index" options={{ headerShown: false }} />
+            <Stack.Screen name="my-drinks/index" options={{ title: 'My drinks' }} />
+            <Stack.Screen name="my-drinks/new" options={{ title: 'Add to My drinks' }} />
+            <Stack.Screen name="my-drinks/[id]" options={{ title: 'Edit drink' }} />
+          </Stack>
+        </UndoProvider>
       </ThemeProvider>
     </StorageProvider>
   );
