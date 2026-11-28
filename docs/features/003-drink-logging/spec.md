@@ -1,6 +1,6 @@
 # 003 Drink logging: spec
 
-**Status:** Approved by the user (2026-11-27) · **Branch:** `feature/003-drink-logging` · **Research:** [research.md](research.md) · **Builds on:** [001 project setup](../001-project-setup/spec.md), [002 caffeine model](../002-caffeine-model/spec.md)
+**Status:** Approved by the user (2026-11-27). S2 revision (D18) approved by the user (2026-11-28) · **Branch:** `feature/003-drink-logging` · **Research:** [research.md](research.md) · **Builds on:** [001 project setup](../001-project-setup/spec.md), [002 caffeine model](../002-caffeine-model/spec.md)
 
 ## Summary
 
@@ -42,7 +42,7 @@ During spec review (2026-11-27), the user also chose to:
 - Settings, including the unit choice (feature 004). Until then, units follow the device (P3).
 - The caffeine-in-system number and chart (005), and warnings (006).
 - Exporting and restoring data (planned feature 007).
-- Hosting the web app. The hosting feature must send the headers in rule S2.
+- Hosting the web app. No special response headers are needed (S2), so any static host works.
 
 ## Behavior
 
@@ -115,14 +115,17 @@ During spec review (2026-11-27), the user also chose to:
 
 ### Storage failures
 
-28. If storage can't be opened, fails to migrate, or was written by a newer version of the app, the app shows a storage error screen (rules S6 and S7) instead of a blank page. The screen has the error text and a "Try again" button.
+28. If storage can't be opened, fails to migrate, or was written by a newer version of the app, the app shows a storage error screen (rules S6 and S7) instead of a blank page. The screen has the error text and a "Try again" button. On the web, when storage can't be opened, it explains that the app may already be open in another tab, or that this may be a private window, where browsers block this storage.
 
 ## Rules
 
 ### Storage
 
 - **S1. Engine.** Data is stored in SQLite through `expo-sqlite`, on every platform, in a database file named `overcaffeinated.db`.
-- **S2. Web headers.** The development server sends `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: credentialless`, as the expo-sqlite docs require. The later hosting feature must send the same headers, and its spec records that.
+- **S2. Async only, no cross-origin headers.**
+  - The data layer uses only expo-sqlite's asynchronous API (`openDatabaseAsync`, `runAsync`, `getAllAsync`, and similar). It never calls a method whose name ends in `Sync`, and a lint rule blocks those calls.
+  - On the web, the async API doesn't need cross-origin isolation, so neither the development server nor the host sends `Cross-Origin-Opener-Policy` or `Cross-Origin-Embedder-Policy`.
+  - Metro is configured to serve expo-sqlite's `.wasm` file as an asset.
 - **S3. Persistent storage on the web.** On the first launch in a browser, the app calls `navigator.storage.persist()` through a platform adapter. Native builds do nothing. The adapter reports `granted`, `denied`, or `unsupported`, so a later feature can show that next to the export option.
 - **S4. Sync-ready records.** Every row has:
   - `id`: a random version 4 universally unique identifier (UUID)
@@ -318,7 +321,7 @@ Routes: `/` (Today), `/add`, `/drink/[id]`, and `/my-drinks`.
 
 | Platform | Behavior |
 |---|---|
-| Web | Full behavior. Storage uses expo-sqlite's WebAssembly build, which needs the S2 headers. Persistence is requested (S3), but the browser can still clear data. Export (feature 007) is the backstop, and the README says so. The time field is a HyperText Markup Language (HTML) `<input type="time">`, with a date choice for yesterday when the 24-hour window crosses midnight. Deleting uses a visible button, not a swipe. Source links open in a new tab. |
+| Web | Full behavior. Storage uses expo-sqlite's WebAssembly build through its async API only, so no special headers are needed (S2). A second tab, or a private window in Safari or Firefox, can't open storage and shows the error screen. Persistence is requested (S3), but the browser can still clear data. Export (feature 007) is the backstop, and the README says so. The time field is a HyperText Markup Language (HTML) `<input type="time">`, with a date choice for yesterday when the 24-hour window crosses midnight. Deleting uses a visible button, not a swipe. Source links open in a new tab. |
 | iPhone, Expo Go | expo-sqlite is included in Expo Go. Same screens, with the native time picker. Expected to work, but not tested until the iPhone phase. |
 | iPhone, native build | A native SQLite file in the app's documents folder, which survives app updates. |
 | Android | Same as the iPhone native build. Not built yet. |
@@ -334,7 +337,7 @@ Routes: `/` (Today), `/add`, `/drink/[id]`, and `/my-drinks`.
 5. **S9 and S11:** each invalid input is rejected with an error naming the field. 5,000 mg is accepted by the data layer. The volume × concentration form stores the computed `caffeine_mg`.
 6. `listInRange` returns drinks with `takenAt` in `[start, end)`, in time order, without soft-deleted rows.
 7. In the browser, log a drink, reload the page, and it's still there. Close the tab, reopen the app, and it's still there.
-8. In the browser, with storage deliberately broken (for example, the S2 headers turned off), the app shows the storage error screen, not a blank page.
+8. In the browser, when storage can't be opened (for example, in a Safari or Firefox private window), the app shows the storage error screen, not a blank page.
 9. With the app open in two browser tabs, no data is lost or corrupted. If the second tab can't open the database, it says the app is open in another tab.
 
 **Presets and units**
@@ -378,9 +381,24 @@ Routes: `/` (Today), `/add`, `/drink/[id]`, and `/my-drinks`.
 - **D1. expo-sqlite on every platform.**
   - It's the storage engine Expo documents for both web and native. It supports the versioned migrations Principle II requires, and it's one code path everywhere (Principles IV and VII).
   - AsyncStorage was rejected, because it's a key-value store with no schema or queries.
-- **D2. A browser check before the storage plan is approved.** Web support depends on cross-origin headers and on Safari, and the research left both unverified.
-  - The storage research must confirm that data survives a reload in current Chrome, Firefox, and Safari, including iPhone Safari. It must also report which browser storage expo-sqlite uses and how Expo labels its web support.
-  - If the check fails in any of them, this spec is revised, for example to put a different web store behind the same `SqlDatabase` interface, and the user approves the revision.
+- **D2. A browser check before the storage plan is approved.** Web support depended on cross-origin headers and on Safari, and the research left both unverified. So the browser check was run on 2026-11-28, before 003a's plan.
+  - **Setup:** a throwaway build of expo-sqlite 58.0.18, served from a static export three ways: with no headers, with `require-corp`, and with `credentialless`.
+  - **Results** (Chrome 158 run by the orchestrator; Safari and Firefox on macOS run by the user):
+
+    | | Chrome | Safari | Firefox |
+    |---|---|---|---|
+    | Async API with no headers: open, save, reload | ✅ | ✅ | ✅ |
+    | Survives a browser restart (no headers) | (not run) | ✅ | ✅ |
+    | `require-corp` isolates the page | ✅ | ✅ | ✅ |
+    | `credentialless` isolates the page | ✅ | ❌ | ✅ |
+    | Sync API without isolation | ❌ | ❌ | ❌ |
+    | Second tab | fails ("Access Handles cannot be created…") | fails ("invalid state") | fails ("No modification allowed") |
+    | Private window | (not run) | fails ("invalid state") | fails ("Security error when calling GetDirectory") |
+    | `persist()` | false | false | true if the user allows it, false if blocked (data still survived a reload) |
+
+  - **iPhone Safari** wasn't checked. Its storage only works on a secure page address, and the user has no iOS Simulator (Xcode) yet. It shares Safari's engine, so the risk is low. It's recorded as a known gap, to be checked once the app has a secure address (the hosting feature) or in the iPhone phase, whichever comes first.
+  - Expo's development server also turned out not to send the headers to the page itself, only to the JavaScript bundle.
+  - These results led to the revised S2 (D18).
 - **D3. A hand-written migration runner.** expo-sqlite has no migration support. A short runner built on `PRAGMA user_version`, the pattern Expo's docs show, is simpler than adding an object-relational mapping (ORM) library such as Drizzle.
 - **D4. No cap on amounts, but large ones need confirming.** An earlier draft rejected anything above 1,000 mg to catch typos. During spec review (2026-11-27), the user chose no upper limit, with an inline "Are you sure?" check at 1,000 mg or more (S11).
   - That still catches typos such as 2000 for 200, without blocking a real high-caffeine product.
@@ -403,6 +421,12 @@ Routes: `/` (Today), `/add`, `/drink/[id]`, and `/my-drinks`.
 - **D15. Recently used presets first.** The user chose this for faster repeat logging. A preset in Recent also stays in its normal section, so the lists never shift around in confusing ways.
 - **D16. "Log again" logs right away, with Undo.** It's meant for the common case of "same again", so it skips the add screen. Undo covers a mis-tap.
 - **D17. Hiding built-ins is stored as sync-ready rows.** Hidden built-in presets get their own small table with random IDs and soft deletes, like every other record (Principle II), rather than a settings value. Feature 004's settings store doesn't exist yet.
+- **D18. Async only, so no cross-origin headers (S2).** The first version of S2 followed Expo's docs, which ask for `Cross-Origin-Embedder-Policy: credentialless` and `Cross-Origin-Opener-Policy: same-origin`. Those headers exist only so expo-sqlite's *synchronous* API can use `SharedArrayBuffer`. The D2 browser check showed that:
+  - the async API stores and keeps data in Chrome, Safari, and Firefox with no headers at all
+  - `credentialless` doesn't isolate the page in Safari
+  - Expo's development server doesn't send the headers to the page
+
+  Using only the async API is a deliberate departure from Expo's docs (Principle VII, standard over custom), justified by these results. It removes a Safari failure, a development-server workaround, and a hosting requirement. It also keeps later features free to embed content from other sites. The user approved this revision on 2026-11-28.
 
 ## Constitution check
 

@@ -70,6 +70,8 @@ These stay within the approved spec. Each subfeature's plan applies them.
 
 ## Browser check for spec D2
 
+> Done 2026-11-28 in Chrome, Safari, and Firefox on macOS. The results and the resulting S2 revision are in [spec D2 and D18](spec.md#decisions). iPhone Safari is a recorded known gap (no Xcode yet).
+
 Before 003a's plan is approved, the orchestrator builds a small throwaway test page with expo-sqlite, outside the repository in its scratch folder, served with the development server's headers. It then checks, in each browser:
 
 - that `crossOriginIsolated` is `true` and the database opens
