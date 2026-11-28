@@ -67,7 +67,9 @@ Principle VI says rules change here first, then in code. Each rule has an identi
 - **T5. The relevant sleep window** for a moment `t` is the window that contains `t`, if there is one. Otherwise it's the next window that starts after `t`.
   - A user who is still awake past their bedtime, but before their inferred wake time, is treated as being in tonight's window, not tomorrow's.
   - With a 0-minute duration, no window contains `t`, so the relevant window is always the next one.
-  - With a 24-hour duration, every moment is inside a window.
+  - With a 24-hour duration, almost every moment is inside a window. The exceptions are the two nights a year when the clocks change, because each window lasts 24 hours of elapsed time:
+    - On the night clocks fall back, the next bedtime comes 25 hours later, so one hour belongs to no window, and the usual next-window rule applies.
+    - On the night clocks spring forward, it comes 23 hours later, so two windows overlap for an hour, and the one that started most recently is the relevant one.
 - **T6. Daylight saving gaps and overlaps.**
   - A bedtime that doesn't exist on a given date (skipped when clocks spring forward) moves forward by the length of the gap. For example, 02:30 on a night that jumps from 02:00 to 03:00 becomes 03:30. That's the same moment as 02:30 on the old clock. It's JavaScript's standard `Date` behavior and Temporal's default (`compatible`).
   - A bedtime that occurs twice (when clocks fall back) resolves to the first occurrence.
@@ -154,7 +156,7 @@ Every criterion is an automated test that names the rule it covers.
     - With bedtime 23:00 and an 8-hour duration, the window is 23:00 to 07:00. The moment 22:00 maps to tonight's window, 01:00 maps to the window that started last night, and 08:00 maps to tonight's window.
     - Bedtime 01:00 with 8 hours (01:00 to 09:00) works the same way.
     - With a 0-minute duration, 23:00 exactly maps to the next night's empty window.
-    - With a 24-hour duration, every moment maps to the window that contains it.
+    - With a 24-hour duration, every moment maps to the window that contains it, except during the one-hour gap on the fall-back night (next window) and the one-hour overlap on the spring-forward night (the window that started most recently).
     - Durations of 3, −5, and 1,445 minutes, and non-integers, throw an error.
 11. **T6:** a bedtime of 02:30 on the night DST starts resolves to 03:30 (in `Australia/Lord_Howe`, with its 30-minute shift, 02:10 resolves to 02:40). A bedtime of 01:30 on the night DST ends resolves to the first 01:30. Bedtime 23:00 plus 8 hours ends at 08:00 on the night DST starts, and at 06:00 on the night it ends.
 12. **T7:** the previous window of tonight's 23:00 window starts at 23:00 the night before, including across both DST changes.
