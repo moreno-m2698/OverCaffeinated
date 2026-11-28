@@ -113,8 +113,10 @@ describe('My drinks screen', () => {
   it('shows the heading and the add button, which opens the new-drink route', async () => {
     await renderScreen();
 
-    // The page heading and the "My drinks" section heading share a name. The page heading comes first.
+    // One page heading; the user's section is "Your drinks" so the name isn't repeated.
     const [pageHeading] = screen.getAllByRole('header', { name: 'My drinks' });
+    expect(screen.getAllByRole('header', { name: 'My drinks' })).toHaveLength(1);
+    expect(screen.getByRole('header', { name: 'Your drinks' })).toBeTruthy();
     expect(pageHeading).toBeTruthy();
     await press(screen.getByRole('button', { name: 'Add a drink to My drinks' }));
     expect(mockRouter.push).toHaveBeenCalledWith('/my-drinks/new');

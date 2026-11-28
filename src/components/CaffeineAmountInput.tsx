@@ -313,6 +313,8 @@ export function CaffeineAmountInput({ value, onChange, unit }: CaffeineAmountInp
               accessibilityRole="radio"
               accessibilityLabel={label}
               accessibilityState={{ checked }}
+              // react-native-web doesn't map accessibilityState to ARIA, so set aria-checked too.
+              aria-checked={checked}
               onPress={() => selectMode(mode)}
               style={[
                 styles.modeButton,

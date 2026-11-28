@@ -199,6 +199,7 @@ export function PresetForm({ initial, onSave, saveLabel }: PresetFormProps) {
           accessibilityRole="button"
           accessibilityLabel={saveLabel}
           accessibilityState={{ disabled: actionDisabled }}
+          aria-disabled={actionDisabled}
           disabled={actionDisabled}
           onPress={onSavePress}
           style={({ pressed }) => [

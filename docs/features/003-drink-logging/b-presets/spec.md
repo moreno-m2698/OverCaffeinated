@@ -33,7 +33,7 @@ From the [feature plan](../plan.md#b-presets):
    - **U.S. Food and Drug Administration (FDA) values (decaf and green tea):** kind `official`.
    - **Red Bull:** kind `manufacturer`.
 2. **My drinks screen** (`/my-drinks`), with three sections:
-   - **My drinks:** the user's presets, in alphabetical order, each with "Edit" and "Delete" buttons.
+   - **Your drinks:** the user's presets, in alphabetical order, each with "Edit" and "Delete" buttons. (Named "Your drinks" during browser testing, so the screen title "My drinks" isn't repeated.)
    - **Built-in:** the built-in presets in catalog order, each with "Source" and "Hide" buttons.
    - **Hidden:** shown only if something is hidden. Each has a "Show" button.
 

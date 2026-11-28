@@ -133,7 +133,7 @@ export default function MyDrinks() {
         </Text>
       ) : null}
 
-      <Section title="My drinks">
+      <Section title="Your drinks">
         {loaded.user.length === 0 ? (
           <Text style={[styles.body, { color: colors.textMuted }]}>
             {"You haven't added any drinks yet."}
@@ -275,6 +275,8 @@ function ActionButton({ label, accessibilityLabel, expanded, primary, onPress }:
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={expanded === undefined ? undefined : { expanded }}
+      // react-native-web doesn't map accessibilityState to ARIA, so set aria-expanded too.
+      aria-expanded={expanded}
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
