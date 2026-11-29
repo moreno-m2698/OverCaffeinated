@@ -46,9 +46,10 @@ describe('About the estimates (/about, behaviors 8 and 9, criterion 11)', () => 
     jest.restoreAllMocks();
   });
 
-  it('shows the page title and the estimates disclaimer', async () => {
+  it('starts with the estimates disclaimer (the title is in the header bar)', async () => {
     await render(<About />);
-    expect(screen.getByRole('header', { name: 'About the estimates' })).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'These are estimates' })).toBeTruthy();
+    expect(screen.queryByRole('header', { name: 'About the estimates' })).toBeNull();
     expectPageToShow("aren't medical advice");
   });
 

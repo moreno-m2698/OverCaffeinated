@@ -73,10 +73,6 @@ export default function About() {
     <ScrollView
       style={[styles.screen, { backgroundColor: colors.background }]}
       contentContainerStyle={[styles.content, { padding: spacing(5), gap: spacing(5) }]}>
-      <Text accessibilityRole="header" style={[styles.heading, { color: colors.text }]}>
-        About the estimates
-      </Text>
-
       <View style={sectionStyle}>
         <Heading>These are estimates</Heading>
         <Body>
@@ -220,10 +216,6 @@ const styles = StyleSheet.create({
   },
   content: {
     flexGrow: 1,
-  },
-  heading: {
-    fontSize: 28,
-    fontWeight: '700',
   },
   sectionTitle: {
     fontSize: 20,
