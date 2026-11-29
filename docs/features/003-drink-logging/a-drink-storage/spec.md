@@ -61,6 +61,7 @@ From the [feature plan](../plan.md#a-drink-storage):
   - `list()` returns live preset IDs.
   - Hiding or showing twice in a row is harmless.
 - **A4. One write path.** Every repository write goes through `SqlDatabase.run` or `transaction`, sets `updated_at` to the current time, and then bumps the data version.
+  > Superseded in part by [004 G5](../../004-settings/spec.md#rules): settings writes don't bump the data version.
 - **A5. Time and IDs are injectable.** Repositories take a clock (`now(): EpochMs`) and an ID generator (`uuid(): string`), so tests are deterministic. In the app, they're `Date.now` and `expo-crypto`'s `randomUUID`.
 - **A6. Async only (feature rule S2).**
   - Only `src/data/db/expoSqlite.ts` imports expo-sqlite, and it uses only async methods.

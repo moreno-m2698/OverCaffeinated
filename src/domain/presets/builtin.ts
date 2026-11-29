@@ -16,7 +16,7 @@ const USDA = 'U.S. Department of Agriculture, FoodData Central';
 const USDA_URL = (id: number): string => `https://fdc.nal.usda.gov/food-details/${id}/nutrients`;
 const USDA_ACCESSED = '2026-11-28';
 
-const FDA_SPILLING_THE_BEANS = {
+export const FDA_SPILLING_THE_BEANS = {
   publisher: 'U.S. Food and Drug Administration',
   title: 'Spilling the Beans: How Much Caffeine Is Too Much?',
   url: 'https://www.fda.gov/consumers/consumer-updates/spilling-beans-how-much-caffeine-too-much',

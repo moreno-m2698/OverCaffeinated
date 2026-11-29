@@ -1,4 +1,4 @@
-import { previewWakeTime, previousSleepWindow, SLEEP_MINUTES, sleepWindowFor } from '@/domain/time/sleep';
+import { isValidBedtime, isValidSleepMinutes, previewWakeTime, previousSleepWindow, SLEEP_MINUTES, sleepWindowFor } from '@/domain/time/sleep';
 import type { ClockTime, TimeRange } from '@/domain/types';
 
 const MINUTE_MS = 60_000;
@@ -340,5 +340,46 @@ inZone('Asia/Tokyo')('Tokyo, no daylight saving (T6)', () => {
     expect(sleepWindowFor(iso('2026-10-03T22:00:00+09:00'), { hour: 2, minute: 10 }, EIGHT_HOURS).start).toBe(
       iso('2026-10-04T02:10:00+09:00')
     );
+  });
+});
+
+describe('isValidBedtime and isValidSleepMinutes (T4, PD5)', () => {
+  it('T4: accepts every 5-minute bedtime in every hour', () => {
+    for (let hour = 0; hour <= 23; hour++) {
+      for (let minute = 0; minute <= 55; minute += 5) {
+        expect(isValidBedtime({ hour, minute })).toBe(true);
+      }
+    }
+  });
+
+  it('T4: rejects off-step minutes, out-of-range hours and minutes, and non-integers', () => {
+    for (const minute of [1, 2, 3, 4, 6, 58, 59, 60, -5]) {
+      expect(isValidBedtime({ hour: 12, minute })).toBe(false);
+    }
+    for (const hour of [-1, 24, 12.5, NaN, Infinity]) {
+      expect(isValidBedtime({ hour, minute: 0 })).toBe(false);
+    }
+    expect(isValidBedtime({ hour: 12, minute: 2.5 })).toBe(false);
+  });
+
+  it('T4: rejects non-objects, strings, arrays, and objects with extra or missing fields', () => {
+    expect(isValidBedtime(null)).toBe(false);
+    expect(isValidBedtime(undefined)).toBe(false);
+    expect(isValidBedtime('12:00')).toBe(false);
+    expect(isValidBedtime(720)).toBe(false);
+    expect(isValidBedtime([12, 0])).toBe(false);
+    expect(isValidBedtime({ hour: 12 })).toBe(false);
+    expect(isValidBedtime({ minute: 0 })).toBe(false);
+    expect(isValidBedtime({ hour: 12, minute: 0, second: 0 })).toBe(false);
+    expect(isValidBedtime({ hour: '12', minute: 0 })).toBe(false);
+  });
+
+  it('T4: accepts every multiple of 5 from 0 to 1440 and rejects everything else', () => {
+    for (let minutes = SLEEP_MINUTES.min; minutes <= SLEEP_MINUTES.max; minutes += SLEEP_MINUTES.step) {
+      expect(isValidSleepMinutes(minutes)).toBe(true);
+    }
+    for (const minutes of [-5, 1, 2, 1441, 1445, 480.5, NaN, Infinity, '480', null, undefined]) {
+      expect(isValidSleepMinutes(minutes)).toBe(false);
+    }
   });
 });

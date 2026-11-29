@@ -57,6 +57,21 @@ export const MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 3,
+    name: 'create-settings',
+    async up(tx) {
+      // One row per setting, keyed by its name (004 D2). `value` holds JSON. No soft delete: a
+      // setting is reset, never deleted (004 G3).
+      await tx.exec(`
+        CREATE TABLE settings (
+          key         TEXT PRIMARY KEY NOT NULL,
+          value       TEXT NOT NULL,
+          updated_at  INTEGER NOT NULL
+        );
+      `);
+    },
+  },
 ];
 
 /** Throws if a migration list isn't numbered 1, 2, 3, … in order with no gaps or duplicates. */

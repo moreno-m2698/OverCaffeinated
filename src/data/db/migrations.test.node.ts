@@ -73,7 +73,13 @@ const EXPECTED_HIDDEN_COLUMNS: Column[] = [
   { name: 'deleted_at', type: 'INTEGER', notnull: 0, dflt_value: null, pk: 0 },
 ];
 
-const EXPECTED_TABLES = ['drinks', 'hidden_builtin_presets', 'user_presets'];
+const EXPECTED_SETTINGS_COLUMNS: Column[] = [
+  { name: 'key', type: 'TEXT', notnull: 1, dflt_value: null, pk: 1 },
+  { name: 'value', type: 'TEXT', notnull: 1, dflt_value: null, pk: 0 },
+  { name: 'updated_at', type: 'INTEGER', notnull: 1, dflt_value: null, pk: 0 },
+];
+
+const EXPECTED_TABLES = ['drinks', 'hidden_builtin_presets', 'settings', 'user_presets'];
 
 /** Index SQL as SQLite stores it, so the partial and unique clauses are checked too. */
 const EXPECTED_INDEX_SQL: Record<string, string> = {
@@ -89,11 +95,13 @@ async function expectLatestSchema(db: SqlDatabase): Promise<void> {
   expect(await readColumns(db, 'drinks')).toEqual(EXPECTED_DRINK_COLUMNS);
   expect(await readColumns(db, 'user_presets')).toEqual(EXPECTED_USER_PRESET_COLUMNS);
   expect(await readColumns(db, 'hidden_builtin_presets')).toEqual(EXPECTED_HIDDEN_COLUMNS);
+  expect(await readColumns(db, 'settings')).toEqual(EXPECTED_SETTINGS_COLUMNS);
 
   const indexes = [
     ...(await readCreatedIndexes(db, 'drinks')),
     ...(await readCreatedIndexes(db, 'user_presets')),
     ...(await readCreatedIndexes(db, 'hidden_builtin_presets')),
+    ...(await readCreatedIndexes(db, 'settings')),
   ];
   expect(indexes.map((index) => index.name).sort()).toEqual(Object.keys(EXPECTED_INDEX_SQL).sort());
 
@@ -126,6 +134,34 @@ async function insertSampleDrinks(db: SqlDatabase): Promise<void> {
   ];
   for (const row of rows) {
     await db.run(insert, row);
+  }
+}
+
+async function insertSamplePresets(db: SqlDatabase): Promise<void> {
+  const insertUser =
+    'INSERT INTO user_presets (id, name, caffeine_mg, serving_label, volume_ml, mg_per_100ml, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)';
+  const userRows: SqlValue[][] = [
+    // A live preset by caffeine amount, with a serving label.
+    ['user-live', 'Morning shot', 150, 'shot', null, null, 1_700_000_000_000, 1_700_000_000_000, null],
+    // A live preset by volume × concentration.
+    ['user-volume', 'Cold brew', 180, '12 oz', 355, 50.7, 1_700_000_100_000, 1_700_000_100_000, null],
+    // A soft-deleted preset.
+    ['user-deleted', 'Retired mix', 40, null, null, null, 1_700_000_200_000, 1_700_000_300_000, 1_700_000_300_000],
+  ];
+  for (const row of userRows) {
+    await db.run(insertUser, row);
+  }
+
+  const insertHidden =
+    'INSERT INTO hidden_builtin_presets (id, preset_id, created_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?)';
+  const hiddenRows: SqlValue[][] = [
+    // A hidden built-in preset that's still hidden.
+    ['hidden-live', 'espresso', 1_700_000_000_000, 1_700_000_000_000, null],
+    // A built-in preset that was shown again.
+    ['hidden-shown', 'cola', 1_700_000_100_000, 1_700_000_200_000, 1_700_000_200_000],
+  ];
+  for (const row of hiddenRows) {
+    await db.run(insertHidden, row);
   }
 }
 
@@ -164,7 +200,8 @@ describe('migrations (feature 003a T1)', () => {
   });
 
   // Starts at 0 for an empty database (covered by the empty test above too). Each older version
-  // with rows is checked with its own sample rows.
+  // with rows is checked with its own sample rows: drinks from version 1, and presets from version 2
+  // (the tables don't exist before their migrations).
   describe.each(Array.from({ length: LATEST }, (_, version) => version))(
     '003a-1 (feature 1): migrating from version %i',
     (from) => {
@@ -179,6 +216,9 @@ describe('migrations (feature 003a T1)', () => {
         }
         if (from >= 1) {
           await insertSampleDrinks(db);
+        }
+        if (from >= 2) {
+          await insertSamplePresets(db);
         }
         const tables = await readUserTables(db);
         const before = Object.fromEntries(
@@ -199,10 +239,10 @@ describe('migrations (feature 003a T1)', () => {
   test('003a-2 (feature 2): a migration that throws partway leaves user_version and the schema as they were', async () => {
     await migrate(db);
     const schemaBefore = await readSchema(db);
-    expect(await readUserVersion(db)).toBe(2);
+    expect(await readUserVersion(db)).toBe(LATEST);
 
     const failing: Migration = {
-      version: 3,
+      version: LATEST + 1,
       name: 'throwaway-failing',
       async up(tx) {
         await tx.exec('CREATE TABLE throwaway (id TEXT PRIMARY KEY NOT NULL)');
@@ -212,7 +252,7 @@ describe('migrations (feature 003a T1)', () => {
 
     await expect(migrate(db, [...MIGRATIONS, failing])).rejects.toThrow('simulated failure');
 
-    expect(await readUserVersion(db)).toBe(2);
+    expect(await readUserVersion(db)).toBe(LATEST);
     expect(await readSchema(db)).toEqual(schemaBefore);
     expect(await readUserTables(db)).not.toContain('throwaway');
   });

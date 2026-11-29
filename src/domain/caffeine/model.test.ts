@@ -1,4 +1,4 @@
-import { amountAt, curve, peakIn } from '@/domain/caffeine/model';
+import { amountAt, curve, peakIn, timeToPeakHours } from '@/domain/caffeine/model';
 import { paramsFor } from '@/domain/caffeine/profiles';
 import { DEFAULT_SLEEP_THRESHOLD_MG } from '@/domain/caffeine/thresholds';
 import type { Dose, ModelParams, ProfileId } from '@/domain/types';
@@ -223,5 +223,41 @@ describe('Z2: sleep threshold check against the source', () => {
     const atBedtime = amountAt([dose], bedtime, params);
     expect(Math.abs(atBedtime - 32.5)).toBeLessThanOrEqual(0.5);
     expect(atBedtime).toBeGreaterThan(DEFAULT_SLEEP_THRESHOLD_MG);
+  });
+});
+
+describe('PD4: time to peak', () => {
+  it('PD4: is about 40.3, 44.3, and 49.5 minutes for the faster, average, and slower profiles', () => {
+    // Closed form (PD4). The expected values are rounded to 0.1 minute, so the tolerance is 0.1.
+    const expected: Record<ProfileId, number> = { faster: 40.3, average: 44.3, slower: 49.5 };
+    for (const profile of PROFILE_IDS) {
+      const minutes = timeToPeakHours(paramsFor(profile)) * 60;
+      expect(Math.abs(minutes - expected[profile])).toBeLessThanOrEqual(0.1);
+    }
+  });
+
+  it('PD4: the amount from a single dose is at its maximum at the time to peak', () => {
+    // The closed form isn't always a whole minute, and peakMinuteOf samples whole minutes. So the
+    // sampled peak must be within one minute of the closed form.
+    for (const profile of PROFILE_IDS) {
+      const params = paramsFor(profile);
+      const dose: Dose = { mg: 100, takenAt: T0 };
+      const peakTime = T0 + timeToPeakHours(params) * HOUR;
+      const atPeak = amountAt([dose], peakTime, params);
+      expect(atPeak).toBeGreaterThan(amountAt([dose], peakTime - 5 * MINUTE, params));
+      expect(atPeak).toBeGreaterThan(amountAt([dose], peakTime + 5 * MINUTE, params));
+      expect(Math.abs(peakMinuteOf(dose, params) - timeToPeakHours(params) * 60)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('M7: throws for invalid params, the same as the other model functions', () => {
+    expect(() => timeToPeakHours({ halfLifeHours: 0, absorptionRatePerHour: 5 })).toThrow(/halfLifeHours/);
+    expect(() => timeToPeakHours({ halfLifeHours: 5, absorptionRatePerHour: NaN })).toThrow(
+      /absorptionRatePerHour/,
+    );
+    // ka equal to ke = ln 2 / 5 would divide by zero.
+    expect(() => timeToPeakHours({ halfLifeHours: 5, absorptionRatePerHour: Math.LN2 / 5 })).toThrow(
+      /must differ/,
+    );
   });
 });

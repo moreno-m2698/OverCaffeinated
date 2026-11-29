@@ -6,6 +6,11 @@ jest.mock('expo-localization', () => ({
   getLocales: jest.fn(() => []),
 }));
 
+// The hook reads the saved unit from the provider. These rule tests don't render it.
+jest.mock('@/data/StorageProvider', () => ({
+  useSettings: jest.fn(),
+}));
+
 describe('volumeUnitFor (003b rule B3)', () => {
   it('gives floz for the US measurement system', () => {
     expect(volumeUnitFor({ measurementSystem: 'us', regionCode: 'US' })).toBe('floz');

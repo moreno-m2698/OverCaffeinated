@@ -120,6 +120,7 @@ export default function Index() {
             onPress={() => router.push('/add')}
           />
           <ActionButton label="My drinks" onPress={() => router.push('/my-drinks')} />
+          <ActionButton label="Settings" onPress={() => router.push('/settings')} />
         </View>
 
         {problem ? (
@@ -151,6 +152,14 @@ export default function Index() {
             ))}
           </View>
         )}
+
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel="About the estimates"
+          onPress={() => router.push('/about')}
+          style={styles.link}>
+          <Text style={[styles.linkLabel, { color: colors.accent }]}>About the estimates</Text>
+        </Pressable>
       </ScrollView>
     </SafeAreaView>
   );
@@ -223,5 +232,14 @@ const styles = StyleSheet.create({
   buttonLabel: {
     fontSize: 16,
     fontWeight: '600',
+  },
+  link: {
+    minHeight: 44,
+    justifyContent: 'center',
+  },
+  linkLabel: {
+    fontSize: 16,
+    fontWeight: '600',
+    textDecorationLine: 'underline',
   },
 });

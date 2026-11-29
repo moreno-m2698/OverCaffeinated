@@ -1,6 +1,7 @@
 // The volume unit for the caffeine-amount input (feature 003 behavior 19, 003b rule B3).
 import { useMemo } from 'react';
 
+import { useSettings } from '@/data/StorageProvider';
 import type { VolumeUnit } from '@/domain/units';
 import { deviceLocale, type DeviceLocale } from '@/platform/locale';
 
@@ -26,9 +27,11 @@ export function volumeUnitFor(
 }
 
 /**
- * Returns the volume unit for this device. Feature 004 replaces this body to read the user's
- * unit setting (003 decision D10). Until then, the unit follows the device.
+ * Returns the volume unit to show: the user's saved unit (feature 004 rule G4, decision D10 of 003),
+ * or, when the user chose "Match my device" (saved as null), the unit for this device.
  */
 export function useVolumeUnit(): VolumeUnit {
-  return useMemo(() => volumeUnitFor(deviceLocale()), []);
+  const { settings } = useSettings();
+  const deviceUnit = useMemo(() => volumeUnitFor(deviceLocale()), []);
+  return settings.volumeUnit ?? deviceUnit;
 }

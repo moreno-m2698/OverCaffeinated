@@ -18,9 +18,12 @@ import {
   useHiddenPresets,
   useOptionalStorage,
   usePersistentStorage,
+  useSettings,
   useUserPresets,
 } from '@/data/StorageProvider';
-import type { DrinkEntry, DrinkRepository, RepositoryDeps } from '@/data/types';
+import type { DrinkEntry, DrinkRepository, RepositoryDeps, SettingsValue } from '@/data/types';
+import { DEFAULT_SETTINGS } from '@/domain/settings';
+import type { InstantSettingKey, Settings } from '@/domain/types';
 import type { PersistentStorageStatus } from '@/platform/storagePersistence';
 
 // The retry has its own tests (src/data/openWithRetry.test.ts). Here, open once so error
@@ -49,6 +52,34 @@ const fakeDb = { name: 'fake-db' } as unknown as SqlDatabase;
 let lastDeps: RepositoryDeps | null = null;
 /** The drinks the fake database already holds at startup (the log's state before this session). */
 let startingDrinks: DrinkEntry[] = [];
+
+/** The settings the fake settings repository holds. Each test starts from the defaults. */
+let storedSettings: Settings = { ...DEFAULT_SETTINGS };
+
+/** A fake settings repository. Each method is a mock, so a test can make one call fail. */
+interface FakeSettings {
+  get: jest.Mock;
+  set: jest.Mock;
+  confirmSleep: jest.Mock;
+  clearBedtime: jest.Mock;
+}
+
+let fakeSettings: FakeSettings;
+
+function makeFakeSettings(): FakeSettings {
+  return {
+    get: jest.fn(async () => storedSettings),
+    set: jest.fn(async (key: InstantSettingKey, value: Settings[InstantSettingKey]) => {
+      storedSettings = { ...storedSettings, [key]: value } as Settings;
+    }),
+    confirmSleep: jest.fn(async (bedtime: Settings['bedtime'], sleepMinutes: number) => {
+      storedSettings = { ...storedSettings, bedtime, sleepMinutes };
+    }),
+    clearBedtime: jest.fn(async () => {
+      storedSettings = { ...storedSettings, bedtime: null };
+    }),
+  };
+}
 
 function fakeRepositories(deps: RepositoryDeps) {
   const drinks: DrinkRepository = {
@@ -79,6 +110,7 @@ function fakeRepositories(deps: RepositoryDeps) {
     drinks,
     userPresets: { list: jest.fn(), add: jest.fn(), update: jest.fn(), softDelete: jest.fn(), restore: jest.fn() },
     hiddenPresets: { list: jest.fn(), hide: jest.fn(), show: jest.fn() },
+    settings: fakeSettings,
   };
 }
 
@@ -86,6 +118,8 @@ beforeEach(() => {
   jest.clearAllMocks();
   lastDeps = null;
   startingDrinks = [];
+  storedSettings = { ...DEFAULT_SETTINGS };
+  fakeSettings = makeFakeSettings();
   migrateMock.mockResolvedValue({ from: 0, to: 2 });
   createRepositoriesMock.mockImplementation((deps) => {
     lastDeps = deps;
@@ -574,5 +608,175 @@ describe('hooks', () => {
     await render(<Optional />);
 
     expect(screen.getByText('no storage')).toBeTruthy();
+  });
+});
+
+/** Captures the settings value for the test. It's set in an effect, so it's the latest render's. */
+let capturedSettings: SettingsValue | null = null;
+
+/** Every sleep threshold the probe rendered, in order, so a test can check the first render. */
+let renderedThresholds: number[] = [];
+
+function currentSettings(): SettingsValue {
+  if (!capturedSettings) {
+    throw new Error('Settings probe has not rendered yet');
+  }
+  return capturedSettings;
+}
+
+/** The text a probe shows under a test ID. */
+function shown(testId: string): string {
+  return String(screen.getByTestId(testId).props.children);
+}
+
+/** Shows the stored settings and the data version (G5), and captures the settings value. */
+function SettingsProbe() {
+  const settings = useSettings();
+  const version = useDataVersion();
+  const { bedtime, sleepMinutes, sleepThresholdMg, dailyLimitMg, volumeUnit } = settings.settings;
+  renderedThresholds.push(sleepThresholdMg);
+  useEffect(() => {
+    capturedSettings = settings;
+  });
+  return (
+    <>
+      <Text testID="threshold">{sleepThresholdMg}</Text>
+      <Text testID="limit">{dailyLimitMg}</Text>
+      <Text testID="unit">{volumeUnit ?? 'device'}</Text>
+      <Text testID="bedtime">
+        {bedtime ? `${bedtime.hour}:${String(bedtime.minute).padStart(2, '0')}` : 'none'}
+      </Text>
+      <Text testID="sleep">{sleepMinutes}</Text>
+      <Text testID="version">{version}</Text>
+    </>
+  );
+}
+
+describe('settings (004 G5)', () => {
+  beforeEach(() => {
+    capturedSettings = null;
+    renderedThresholds = [];
+  });
+
+  it('004-5 (G5): the first ready render has the stored settings, not the defaults', async () => {
+    const stored = DEFAULT_SETTINGS.sleepThresholdMg + 5;
+    storedSettings = { ...DEFAULT_SETTINGS, sleepThresholdMg: stored, volumeUnit: 'floz' };
+
+    await renderProvider(<SettingsProbe />);
+
+    expect(await screen.findByTestId('threshold')).toBeTruthy();
+    expect(renderedThresholds[0]).toBe(stored);
+    expect(renderedThresholds).not.toContain(DEFAULT_SETTINGS.sleepThresholdMg);
+    expect(shown('unit')).toBe('floz');
+    expect(fakeSettings.get).toHaveBeenCalledTimes(1);
+  });
+
+  it('004-5 (G5): a failed settings read shows the storage error screen', async () => {
+    fakeSettings.get.mockRejectedValueOnce(new Error('settings read failed'));
+
+    await renderProvider(<SettingsProbe />);
+
+    expect(await screen.findByText('error: unknown')).toBeTruthy();
+    expect(screen.getByText('settings read failed')).toBeTruthy();
+    expect(screen.queryByTestId('threshold')).toBeNull();
+  });
+
+  it('004-5 (G5): a saved change reaches useSettings() without a reload or a data-version change', async () => {
+    await renderProvider(<SettingsProbe />);
+    expect(await screen.findByTestId('limit')).toBeTruthy();
+
+    await act(async () => {
+      await currentSettings().set('dailyLimitMg', 500);
+    });
+
+    expect(fakeSettings.set).toHaveBeenCalledWith('dailyLimitMg', 500);
+    expect(shown('limit')).toBe('500');
+    expect(shown('version')).toBe('0');
+  });
+
+  it('004-6 (G6): a failed save rejects, and useSettings() keeps the stored value', async () => {
+    fakeSettings.set.mockRejectedValueOnce(new Error('disk full'));
+    await renderProvider(<SettingsProbe />);
+    expect(await screen.findByTestId('limit')).toBeTruthy();
+
+    await act(async () => {
+      await expect(currentSettings().set('dailyLimitMg', 500)).rejects.toThrow('disk full');
+    });
+
+    expect(shown('limit')).toBe(String(DEFAULT_SETTINGS.dailyLimitMg));
+    expect(shown('version')).toBe('0');
+  });
+
+  it('004-5 (G5): confirmSleep updates both bedtime and duration only after it resolves', async () => {
+    let finishSave: () => void = () => {};
+    fakeSettings.confirmSleep.mockImplementationOnce(
+      () => new Promise<void>((resolve) => { finishSave = resolve; }),
+    );
+    await renderProvider(<SettingsProbe />);
+    expect(await screen.findByTestId('bedtime')).toBeTruthy();
+
+    let pending: Promise<void> = Promise.resolve();
+    await act(async () => {
+      pending = currentSettings().confirmSleep({ hour: 22, minute: 30 }, 480);
+    });
+
+    // The save is still in flight, so the previous values stay.
+    expect(shown('bedtime')).toBe('none');
+    expect(shown('sleep')).toBe(String(DEFAULT_SETTINGS.sleepMinutes));
+
+    await act(async () => {
+      finishSave();
+      await pending;
+    });
+
+    expect(shown('bedtime')).toBe('22:30');
+    expect(shown('sleep')).toBe('480');
+    expect(shown('version')).toBe('0');
+  });
+
+  it('004-6 (G6): a failed confirm keeps the previously confirmed bedtime and duration', async () => {
+    await renderProvider(<SettingsProbe />);
+    expect(await screen.findByTestId('bedtime')).toBeTruthy();
+    await act(async () => {
+      await currentSettings().confirmSleep({ hour: 23, minute: 0 }, 360);
+    });
+    fakeSettings.confirmSleep.mockRejectedValueOnce(new Error('disk full'));
+
+    await act(async () => {
+      await expect(currentSettings().confirmSleep({ hour: 1, minute: 0 }, 300)).rejects.toThrow('disk full');
+    });
+
+    expect(shown('bedtime')).toBe('23:00');
+    expect(shown('sleep')).toBe('360');
+  });
+
+  it('004-5 (G5): clearBedtime sets bedtime to not set and keeps the duration', async () => {
+    await renderProvider(<SettingsProbe />);
+    expect(await screen.findByTestId('bedtime')).toBeTruthy();
+    await act(async () => {
+      await currentSettings().confirmSleep({ hour: 7, minute: 15 }, 420);
+    });
+
+    await act(async () => {
+      await currentSettings().clearBedtime();
+    });
+
+    expect(shown('bedtime')).toBe('none');
+    expect(shown('sleep')).toBe('420');
+  });
+
+  it('004-5 (G5): useSettings throws outside a ready provider', async () => {
+    function Outside() {
+      useSettings();
+      return null;
+    }
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await expect(async () => render(<Outside />)).rejects.toThrow(
+        'useSettings must be used inside a ready <StorageProvider>',
+      );
+    } finally {
+      consoleError.mockRestore();
+    }
   });
 });
