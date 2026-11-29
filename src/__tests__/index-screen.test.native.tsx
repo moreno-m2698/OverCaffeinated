@@ -182,6 +182,22 @@ describe('Today screen', () => {
     expect(mockRouter.push).toHaveBeenLastCalledWith('/my-drinks');
   });
 
+  it('pushes the settings route from its Settings button', async () => {
+    await renderScreen();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Settings' }));
+
+    expect(mockRouter.push).toHaveBeenLastCalledWith('/settings');
+  });
+
+  it('pushes the about route from the About the estimates link at the bottom', async () => {
+    await renderScreen();
+
+    await fireEvent.press(screen.getByRole('link', { name: 'About the estimates' }));
+
+    expect(mockRouter.push).toHaveBeenLastCalledWith('/about');
+  });
+
   it('pushes the edit route for a drink', async () => {
     await renderScreen();
 
