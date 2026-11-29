@@ -84,6 +84,18 @@ export function amountAt(doses: readonly Dose[], at: EpochMs, params: ModelParam
 }
 
 /**
+ * Hours from a dose to its peak amount in the body (rule M2, rule M4 for the absorption rate, and
+ * PD4). Closed form: ln(kₐ / kₑ) / (kₐ − kₑ). Throws if the params are invalid.
+ */
+export function timeToPeakHours(params: ModelParams): number {
+  assertParams(params);
+  const ka = params.absorptionRatePerHour;
+  // M2: kₑ = ln 2 / half-life, the elimination rate constant per hour.
+  const ke = Math.LN2 / params.halfLifeHours;
+  return Math.log(ka / ke) / (ka - ke);
+}
+
+/**
  * Amounts at `range.start` and every `stepMinutes` after it, up to but not including `range.end`.
  * Returns an empty array when the range is empty (start equals end).
  */

@@ -21,25 +21,59 @@ function assertMoment(value: EpochMs, name: string): void {
   }
 }
 
-function assertBedtime(bedtime: ClockTime): void {
+// PD5: the bedtime and duration rules live here once. The assertions and the public validity
+// helpers below both use them. Each returns the problem's message, or null when the value is valid.
+function bedtimeProblem(bedtime: ClockTime): string | null {
   const { hour, minute } = bedtime;
   if (!Number.isInteger(hour) || hour < 0 || hour > 23) {
-    throw new Error('bedtime.hour must be an integer from 0 to 23');
+    return 'bedtime.hour must be an integer from 0 to 23';
   }
   if (!Number.isInteger(minute) || minute < 0 || minute > 59 || minute % SLEEP_MINUTES.step !== 0) {
-    throw new Error('bedtime.minute must be a multiple of 5 from 0 to 55');
+    return 'bedtime.minute must be a multiple of 5 from 0 to 55';
   }
+  return null;
 }
 
-function assertSleepMinutes(sleepMinutes: number): void {
+function sleepMinutesProblem(sleepMinutes: number): string | null {
   if (
     !Number.isInteger(sleepMinutes) ||
     sleepMinutes < SLEEP_MINUTES.min ||
     sleepMinutes > SLEEP_MINUTES.max ||
     sleepMinutes % SLEEP_MINUTES.step !== 0
   ) {
-    throw new Error('sleepMinutes must be a multiple of 5 from 0 to 1440');
+    return 'sleepMinutes must be a multiple of 5 from 0 to 1440';
   }
+  return null;
+}
+
+function assertBedtime(bedtime: ClockTime): void {
+  const problem = bedtimeProblem(bedtime);
+  if (problem !== null) {
+    throw new Error(problem);
+  }
+}
+
+function assertSleepMinutes(sleepMinutes: number): void {
+  const problem = sleepMinutesProblem(sleepMinutes);
+  if (problem !== null) {
+    throw new Error(problem);
+  }
+}
+
+/**
+ * True for a bedtime object with exactly `hour` and `minute`, each a whole number, on the 5-minute
+ * step (rule T4, PD5). Anything else is false.
+ */
+export function isValidBedtime(time: unknown): time is ClockTime {
+  if (typeof time !== 'object' || time === null || Object.keys(time).sort().join() !== 'hour,minute') {
+    return false;
+  }
+  return bedtimeProblem(time as ClockTime) === null;
+}
+
+/** True for a whole number of minutes from 0 to 1,440 on the 5-minute step (rule T4, PD5). */
+export function isValidSleepMinutes(minutes: unknown): minutes is number {
+  return typeof minutes === 'number' && sleepMinutesProblem(minutes) === null;
 }
 
 /** The window that starts at `bedtime` on the given local calendar date (rule T6). */
