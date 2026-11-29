@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { selectOnSpace } from '@/components/radioSpaceKey';
 import { formatDecimal, parseDecimal } from '@/domain/numbers';
 import {
   concentrationFromPer100ml,
@@ -316,6 +317,7 @@ export function CaffeineAmountInput({ value, onChange, unit }: CaffeineAmountInp
               // react-native-web doesn't map accessibilityState to ARIA, so set aria-checked too.
               aria-checked={checked}
               onPress={() => selectMode(mode)}
+              onKeyDown={selectOnSpace(() => selectMode(mode))}
               style={[
                 styles.modeButton,
                 {

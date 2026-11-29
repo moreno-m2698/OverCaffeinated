@@ -4,6 +4,7 @@
 // checked state isn't conveyed by color alone. 007 reuses this component for the sensitivity profile.
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { selectOnSpace } from '@/components/radioSpaceKey';
 import { useTheme } from '@/theme/useTheme';
 
 export interface ChoiceOption<T> {
@@ -51,17 +52,11 @@ export function ChoiceGroup<T extends string | null>({
                   onChange(option.value);
                 }
               }}
-              // On the web, react-native-web presses a radio on Enter but not on Space, which is the
-              // standard key for choosing a radio button. Native platforms don't send key events.
-              onKeyDown={(event) => {
-                const { key } = event.nativeEvent;
-                if (key === ' ' || key === 'Spacebar') {
-                  event.preventDefault();
-                  if (!checked) {
-                    onChange(option.value);
-                  }
+              onKeyDown={selectOnSpace(() => {
+                if (!checked) {
+                  onChange(option.value);
                 }
-              }}
+              })}
               style={[
                 styles.option,
                 {
