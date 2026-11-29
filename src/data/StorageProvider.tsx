@@ -1,7 +1,8 @@
 // Opens the database, runs migrations, shows the loading or error UI, and gives screens their
 // repositories (003a behaviors 1, 3, and 4, rules A2, A4, A5). It also tracks persistent storage
-// (003a behavior 3, feature rule S3 and decision D19). This file doesn't import UI components
-// (data rules), so the screens pass their loading and error views in as render props.
+// (003a behavior 3, feature rule S3 and decision D19), and holds the settings (004 G5). This file
+// doesn't import UI components (data rules), so the screens pass their loading and error views in
+// as render props.
 import { randomUUID } from 'expo-crypto';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 
@@ -14,10 +15,11 @@ import { createRepositories } from '@/data/repositories';
 import type {
   DrinkRepository,
   HiddenPresetRepository,
+  SettingsValue,
   StorageErrorKind,
   UserPresetRepository,
 } from '@/data/types';
-import type { EpochMs } from '@/domain/types';
+import type { EpochMs, Settings } from '@/domain/types';
 import {
   dismissStorageNotice,
   isStorageNoticeDismissed,
@@ -82,15 +84,22 @@ export interface StorageValue {
   /** Increases after every successful write, so screens know to re-query (003a behavior 4). */
   dataVersion: number;
   persistence: PersistentStorage;
+  /** The settings and their save functions (004 G5). Settings writes don't change `dataVersion`. */
+  settings: SettingsValue;
 }
+
+/** The settings save functions. They're created once per open, so their identities are stable. */
+type SettingsActions = Pick<SettingsValue, 'set' | 'confirmSleep' | 'clearBedtime'>;
 
 type ProviderState =
   | { phase: 'loading' }
   | { phase: 'error'; kind: StorageErrorKind; errorText: string }
   | {
       phase: 'ready';
-      repos: Omit<StorageValue, 'dataVersion' | 'persistence'>;
+      repos: Pick<StorageValue, 'drinks' | 'userPresets' | 'hiddenPresets'>;
       dataVersion: number;
+      settings: Settings;
+      actions: SettingsActions;
     };
 
 const StorageContext = createContext<StorageValue | null>(null);
@@ -178,6 +187,37 @@ export function StorageProvider({
           },
         });
 
+        // Rule G5: the settings are read before the app is ready, so no screen sees the defaults
+        // in place of the stored values. A failed read goes to the error screen, below.
+        const initialSettings = await repos.settings.get();
+        if (!isCurrent()) {
+          return;
+        }
+
+        // Rule G5: a write updates the held settings only after the write resolves, and a failed
+        // write rejects to the caller and changes nothing. None of these writes bumps dataVersion.
+        const applySettings = (update: (prev: Settings) => Settings) => {
+          if (isCurrent()) {
+            setState((prev) =>
+              prev.phase === 'ready' ? { ...prev, settings: update(prev.settings) } : prev,
+            );
+          }
+        };
+        const actions: SettingsActions = {
+          set: async (key, value) => {
+            await repos.settings.set(key, value);
+            applySettings((prev) => ({ ...prev, [key]: value }) as Settings);
+          },
+          confirmSleep: async (bedtime, sleepMinutes) => {
+            await repos.settings.confirmSleep(bedtime, sleepMinutes);
+            applySettings((prev) => ({ ...prev, bedtime, sleepMinutes }));
+          },
+          clearBedtime: async () => {
+            await repos.settings.clearBedtime();
+            applySettings((prev) => ({ ...prev, bedtime: null }));
+          },
+        };
+
         // Rule S3: the first drink logged into an empty log asks the browser for persistent
         // storage, once. Whether the log was empty is read at startup, before this session's
         // first add can count. This loads every drink, which is fine at the current data sizes.
@@ -223,6 +263,8 @@ export function StorageProvider({
           phase: 'ready',
           repos: { drinks, userPresets: repos.userPresets, hiddenPresets: repos.hiddenPresets },
           dataVersion: 0,
+          settings: initialSettings,
+          actions,
         });
 
         // Rule S3: check the status once the database is open. The check never prompts.
@@ -285,6 +327,7 @@ export function StorageProvider({
     ...state.repos,
     dataVersion: state.dataVersion,
     persistence: { status, request, dismissed, dismiss, hasDrinks },
+    settings: { settings: state.settings, ...state.actions },
   };
   return <StorageContext.Provider value={value}>{children}</StorageContext.Provider>;
 }
@@ -326,4 +369,12 @@ export function useDataVersion(): number {
 /** The persistent storage status and the notice's state (feature rule S3, behavior 29). */
 export function usePersistentStorage(): PersistentStorage {
   return useRequiredStorage('usePersistentStorage').persistence;
+}
+
+/**
+ * The user's settings and their save functions (feature 004 rule G5). `settings` changes only
+ * after a save succeeds, so a failed save leaves it as it was.
+ */
+export function useSettings(): SettingsValue {
+  return useRequiredStorage('useSettings').settings;
 }
