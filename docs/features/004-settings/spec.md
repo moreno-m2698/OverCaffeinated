@@ -4,7 +4,7 @@
 
 ## Summary
 
-This feature adds the settings that the caffeine model and the warnings use:
+This feature adds the settings that the caffeine model and later features use:
 
 - bedtime
 - sleep duration
@@ -21,7 +21,7 @@ It also adds an "About the estimates" screen. That screen explains in plain lang
 
 | Key | Type | Default | Allowed values | Used by |
 |---|---|---|---|---|
-| `bedtime` | `ClockTime \| null` | `null` (not set) | any time of day on a 5-minute step (:00, :05, … :55) ([002 T4](../002-caffeine-model/spec.md#time)) | 005 chart, 006 sleep warning |
+| `bedtime` | `ClockTime \| null` | `null` (not set) | any time of day on a 5-minute step (:00, :05, … :55) ([002 T4](../002-caffeine-model/spec.md#time)) | 005, 006 |
 | `sleepMinutes` | number | 480 (8 hours) | 0–1,440 minutes (0 to 24 hours), in steps of 5 (`SLEEP_MINUTES`, [002 T4](../002-caffeine-model/spec.md#time)) | the sleep window and the inferred wake time ([002 T4, T8](../002-caffeine-model/spec.md#time), [D8](../002-caffeine-model/spec.md#decisions)) |
 | `profile` | `ProfileId` | `average` (`DEFAULT_PROFILE`) | `faster`, `average`, `slower` ([002 M6](../002-caffeine-model/spec.md#caffeine-in-the-body)) | every estimate |
 | `sleepThresholdMg` | number | 30 (`DEFAULT_SLEEP_THRESHOLD_MG`, [002 Z2](../002-caffeine-model/spec.md#thresholds-and-zones)) | 5–150, in steps of 5 | 005, 006 |
@@ -49,7 +49,7 @@ Defaults come from the domain constants in 002, never from numbers copied into t
      - leaving the screen discards the unconfirmed changes
    - **Not set.** Bedtime starts as "Not set". The duration picker and preview are still shown, using the stored duration.
    - **Clear bedtime.** A "Clear bedtime" action sets the bedtime back to "Not set" right away. It needs no preview, because there's no wake time to show. The stored duration is kept.
-   - The Sleep section describes only what the app does at that point (D6). Feature 006 adds wording about sleep warnings when it adds the warnings.
+   - The Sleep section describes only what the app does at that point (D6). Later features add their own wording when they ship.
 2. **How fast you clear caffeine.**
    - Three choices, with plain descriptions:
      - Faster: about a 3.5-hour half-life
@@ -224,21 +224,21 @@ On the web, react-native-web ignores `accessibilityState`, so the radio groups, 
   - This is a deliberate exception to Principle II's sync-ready rule, recorded here as the constitution's compliance section requires.
 - **D3. Bounded adjustments.**
   - The sleep threshold goes from 5 to 150 mg, and the daily guideline from 50 to 1,000 mg.
-  - The ranges cover sensitive and tolerant users, and prevent values that would make a warning meaningless, such as 0 or 10,000.
+  - The ranges cover sensitive and tolerant users, and prevent values that would make a limit meaningless, such as 0 or 10,000.
   - The bounds are design choices, not cited health limits, and the About page says so.
 - **D4. Instant save, except for sleep.**
   - Most changes apply immediately with no Save button, as on iOS and Android settings screens.
   - The Sleep section is the exception. The user asked to see the resulting wake time and confirm it before it takes effect.
-  - Saving bedtime and duration together also means a half-edited schedule never reaches the chart or the warnings.
+  - Saving bedtime and duration together also means a half-edited schedule never reaches anything that uses the sleep window.
 - **D5. Sleep duration instead of wake time, defaulting to 8 hours.**
   - The user chose this during the 002 spec review (2026-11-27). See [002 D8](../002-caffeine-model/spec.md#decisions).
   - The 8-hour default is the user's own example. It's a design choice, not a cited health recommendation, and the About page doesn't present it as one.
   - The 0-to-24-hour range in 5-minute steps is also the user's choice.
 - **D6. Wording describes only what exists.**
-  - Features 004, 005, and 006 merge to `main` one at a time, so Settings could otherwise mention sleep warnings before they exist (Principle III).
-  - "Clear bedtime" replaces "Turn off sleep warnings".
+  - Features 004, 005, and 006 merge to `main` one at a time, so Settings could otherwise describe features that don't exist yet (Principle III).
+  - The Sleep section's action is "Clear bedtime".
   - The "Set your bedtime" card moves to 005, the first feature that uses the bedtime.
-  - 006 adds the warning wording.
+  - Later features add their own wording when they ship.
 - **D7. Round to the step instead of rejecting.**
   - The user's rule is that only 5-minute bedtimes are valid.
   - Browser time inputs don't all restrict their choices to `step`. Safari lets the user type any minute.
