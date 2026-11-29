@@ -1,6 +1,6 @@
 # 004 Settings: spec
 
-**Status:** Draft, awaiting user review · **Branch:** `feature/004-settings` · **Builds on:** [002 caffeine model](../002-caffeine-model/spec.md), [003 drink logging](../003-drink-logging/spec.md)
+**Status:** Approved by the user (2026-11-29) · **Branch:** `feature/004-settings` · **Research:** [research.md](research.md) · **Builds on:** [002 caffeine model](../002-caffeine-model/spec.md), [003 drink logging](../003-drink-logging/spec.md)
 
 ## Summary
 
