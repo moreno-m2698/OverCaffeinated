@@ -50,6 +50,20 @@ export function chartRange(now: EpochMs, settings: Settings, drinks: readonly Da
 }
 
 /**
+ * The drinks the Today screen reads once (plan PD6): the chart range without drinks and the local
+ * day, extended back by the lookback (C2) plus C1's 6 hours for early drinks. It moves only at a
+ * sleep-window or day boundary, so the screen doesn't re-read on the minute tick.
+ */
+export function dashboardQueryRange(now: EpochMs, settings: Settings): TimeRange {
+  const base = chartRange(now, settings);
+  const day = dayContaining(now);
+  return {
+    start: Math.min(base.start, day.start) - LOOKBACK_MS - EARLY_DRINK_MS,
+    end: Math.max(base.end, day.end),
+  };
+}
+
+/**
  * The doses in `[from, to]` (C2), with zero-mg drinks removed because the model rejects them. A
  * dose after the moment being estimated contributes nothing, so `to` only limits the list's size.
  */

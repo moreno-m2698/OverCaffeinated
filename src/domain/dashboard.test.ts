@@ -3,6 +3,8 @@ import { paramsFor } from '@/domain/caffeine/profiles';
 import { EFFECT_ZONES, zoneFor } from '@/domain/caffeine/thresholds';
 import {
   chartRange,
+  dashboardQueryRange,
+  DOSE_LOOKBACK_HOURS,
   type DashboardDrink,
   type DashboardSummary,
   describeForScreenReader,
@@ -10,7 +12,9 @@ import {
   summarize,
   thresholdComparison,
 } from '@/domain/dashboard';
+import { DEFAULT_SETTINGS } from '@/domain/settings';
 import { formatMoment } from '@/domain/time/clock';
+import { dayContaining } from '@/domain/time/day';
 import type { ClockTime, EpochMs, ModelParams, Settings } from '@/domain/types';
 
 const MINUTE_MS = 60_000;
@@ -388,5 +392,24 @@ describe('behavior 6: describeForScreenReader', () => {
     expect(describeForScreenReader(summary, formatTime)).toContain(
       'Now about 450 milligrams, very high: side effects more likely.',
     );
+  });
+});
+
+describe('PD6: dashboardQueryRange', () => {
+  it('covers the lookback and early drinks before the chart, and the whole day', () => {
+    const settings = { ...DEFAULT_SETTINGS, bedtime: { hour: 23, minute: 0 }, sleepMinutes: 480 };
+    const now = new Date(2026, 5, 15, 14).getTime();
+    const chart = chartRange(now, settings);
+    const day = dayContaining(now);
+    const range = dashboardQueryRange(now, settings);
+    expect(range.start).toBe(Math.min(chart.start, day.start) - (DOSE_LOOKBACK_HOURS + 6) * 3_600_000);
+    expect(range.end).toBe(Math.max(chart.end, day.end));
+  });
+
+  it('is the same all through a waking day, so the minute tick needs no new read', () => {
+    const settings = { ...DEFAULT_SETTINGS, bedtime: { hour: 23, minute: 0 }, sleepMinutes: 480 };
+    const morning = dashboardQueryRange(new Date(2026, 5, 15, 8).getTime(), settings);
+    const evening = dashboardQueryRange(new Date(2026, 5, 15, 22, 59).getTime(), settings);
+    expect(evening).toEqual(morning);
   });
 });

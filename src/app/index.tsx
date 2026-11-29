@@ -1,47 +1,55 @@
-// The Today screen (feature 003c behaviors 1, 3–6, and 11; feature 003 behaviors 1–6). It shows
-// today's drinks newest first, with their total, and re-reads them when the data changes or the
-// day changes (003c rule C3). Screens do no date arithmetic (003c rule C1).
+// The Today screen (feature 003c behaviors 1, 3–6, and 11; feature 003 behaviors 1–6; feature 005
+// behaviors 1–3, 5, and 7). The dashboard at the top shows the amount in the body now, the bedtime
+// line, today's total, and the chart. Below it are today's drinks, newest first. The screen reads
+// the drinks once for the whole chart range (feature 005 PD6), and the numbers update every minute
+// from those rows, without another read. Screens do no date arithmetic (003c rule C1), so the
+// calendar day comes from `dayContaining`.
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { DashboardSummary } from '@/components/DashboardSummary';
 import { DrinkRow } from '@/components/DrinkRow';
 import { StorageNotice } from '@/components/StorageNotice';
 import { useUndo } from '@/components/UndoBar';
-import { useToday } from '@/components/useToday';
-import { useDataVersion, useDrinks } from '@/data/StorageProvider';
+import { useNow } from '@/components/useNow';
+import { useDataVersion, useDrinks, useSettings } from '@/data/StorageProvider';
 import type { DrinkEntry } from '@/data/types';
-import { totalMgOf } from '@/domain/drinks/today';
+import { DEFAULT_PROFILE, paramsFor } from '@/domain/caffeine/profiles';
+import { dashboardQueryRange, summarize } from '@/domain/dashboard';
+import { dayContaining } from '@/domain/time/day';
 import { useTheme } from '@/theme/useTheme';
 
-/** The total in whole mg with a thousands separator, for example "1,205 mg" (003 rule S9 display). */
-function formatMg(mg: number): string {
-  return `${new Intl.NumberFormat().format(Math.round(mg))} mg`;
-}
+/** The model parameters for every estimate on this screen (until feature 007 adds the profile). */
+const PARAMS = paramsFor(DEFAULT_PROFILE);
 
 export default function Index() {
   const router = useRouter();
   const drinks = useDrinks();
   const dataVersion = useDataVersion();
-  const range = useToday();
+  const { settings } = useSettings();
+  const now = useNow();
   const { show } = useUndo();
   const { colors, spacing } = useTheme();
 
-  // null until the first read finishes.
-  const [today, setToday] = useState<DrinkEntry[] | null>(null);
+  // The rows to read (PD6). The range moves only at a sleep-window or day boundary.
+  const { start: queryStart, end: queryEnd } = dashboardQueryRange(now, settings);
+  const day = dayContaining(now);
+
+  // null until the first read finishes. Rows are oldest first, as the repository returns them.
+  const [rows, setRows] = useState<DrinkEntry[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [problem, setProblem] = useState(false);
 
-  const { start, end } = range;
-
-  // Re-reads today's drinks when a write happens, or when the day changes (003c rule C3).
+  // Re-reads the rows when a write happens, when the settings move the chart range, or when the
+  // day changes. It doesn't run on the minute tick (PD6).
   useEffect(() => {
     let active = true;
-    drinks.listInRange({ start, end }).then(
-      (rows) => {
+    drinks.listInRange({ start: queryStart, end: queryEnd }).then(
+      (result) => {
         if (active) {
-          setToday([...rows].sort((a, b) => b.takenAt - a.takenAt));
+          setRows(result);
           setLoadFailed(false);
         }
       },
@@ -54,7 +62,7 @@ export default function Index() {
     return () => {
       active = false;
     };
-  }, [drinks, dataVersion, start, end]);
+  }, [drinks, dataVersion, queryStart, queryEnd]);
 
   /** Runs a write. A failure shows a message and changes nothing else on the screen. */
   async function run(action: () => Promise<void>) {
@@ -96,7 +104,14 @@ export default function Index() {
     router.push({ pathname: '/drink/[id]', params: { id: drink.id } });
   }
 
-  const total = today === null ? null : formatMg(totalMgOf(today));
+  // The day's list, newest first, filtered from the same rows the dashboard uses.
+  const today =
+    rows === null
+      ? null
+      : rows
+          .filter((drink) => drink.takenAt >= day.start && drink.takenAt < day.end)
+          .sort((a, b) => b.takenAt - a.takenAt);
+  const summary = rows === null ? null : summarize(rows, now, settings, PARAMS);
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -106,8 +121,8 @@ export default function Index() {
         <Text accessibilityRole="header" style={[styles.heading, { color: colors.text }]}>
           Today
         </Text>
-        {total === null ? null : (
-          <Text style={[styles.total, { color: colors.text }]}>{`Today: ${total}`}</Text>
+        {summary === null ? null : (
+          <DashboardSummary summary={summary} settings={settings} now={now} />
         )}
         <Text style={[styles.body, { color: colors.textMuted }]}>
           Caffeine estimates only. Not medical advice.
@@ -206,10 +221,6 @@ const styles = StyleSheet.create({
   heading: {
     fontSize: 28,
     fontWeight: '700',
-  },
-  total: {
-    fontSize: 22,
-    fontWeight: '600',
   },
   body: {
     fontSize: 16,

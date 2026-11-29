@@ -3,6 +3,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { DrinkEntry } from '@/data/types';
+import { formatMoment } from '@/domain/time/clock';
 import { useTheme } from '@/theme/useTheme';
 
 export interface DrinkRowProps {
@@ -12,14 +13,10 @@ export interface DrinkRowProps {
   onDelete(): void;
 }
 
-/** A drink's time in the device's 12- or 24-hour format (feature 003c behavior 2). */
-function formatTime(takenAt: number): string {
-  return new Date(takenAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-}
-
 export function DrinkRow({ drink, onLogAgain, onEdit, onDelete }: DrinkRowProps) {
   const { colors, spacing } = useTheme();
-  const time = formatTime(drink.takenAt);
+  // The device's 12- or 24-hour format (feature 003c behavior 2, feature 005 rule C6).
+  const time = formatMoment(drink.takenAt);
   const mg = Math.round(drink.caffeineMg);
   const serving = drink.servingLabel === null || drink.servingLabel === '' ? null : drink.servingLabel;
   const sentence = [drink.name, serving, `${mg} milligrams`, time]

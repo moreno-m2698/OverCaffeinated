@@ -1,7 +1,8 @@
 // React Native Testing Library reads native host components, so this test runs only in
-// jest-expo's iOS and Android projects (the `.test.native.tsx` name). The repositories and the
-// persistent storage state are fakes behind the StorageProvider hooks, the router is a fake behind
-// expo-router, and time is faked. The real useToday hook runs, so the day moves at midnight.
+// jest-expo's iOS and Android projects (the `.test.native.tsx` name). The repositories, the
+// persistent storage state, and the settings are fakes behind the StorageProvider hooks, the router
+// is a fake behind expo-router, and time is faked. The real useToday and useNow hooks run, so the
+// day moves at midnight and the numbers move every minute (feature 005 behaviors 5 and 7).
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -9,6 +10,7 @@ import Index from '@/app/index';
 import { UndoProvider } from '@/components/UndoBar';
 import type { PersistentStorage } from '@/data/StorageProvider';
 import type { DrinkEntry } from '@/data/types';
+import type { Settings } from '@/domain/types';
 import { announce } from '@/platform/announce';
 
 const mockRouter = {
@@ -42,12 +44,24 @@ const mockPersistence: PersistentStorage = {
   hasDrinks: false,
 };
 
+/** The settings the screen tests start from: bedtime 11 PM, 8 hours of sleep, 30 mg, 400 mg. */
+const DEFAULT_TEST_SETTINGS: Settings = {
+  bedtime: { hour: 23, minute: 0 },
+  sleepMinutes: 480,
+  sleepThresholdMg: 30,
+  dailyLimitMg: 400,
+  volumeUnit: null,
+};
+
 let mockDataVersion = 0;
+let mockSettings: Settings = DEFAULT_TEST_SETTINGS;
+const mockSettingsActions = { set: jest.fn(), confirmSleep: jest.fn(), clearBedtime: jest.fn() };
 
 jest.mock('@/data/StorageProvider', () => ({
   useDrinks: () => mockDrinks,
   useDataVersion: () => mockDataVersion,
   usePersistentStorage: () => mockPersistence,
+  useSettings: () => ({ settings: mockSettings, ...mockSettingsActions }),
 }));
 
 jest.mock('@/platform/announce', () => ({
@@ -61,6 +75,8 @@ const initialMetrics = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
   insets: { top: 0, left: 0, right: 0, bottom: 0 },
 };
+
+const HOUR_MS = 60 * 60 * 1000;
 
 // Fixed local times on 28 November 2026. "Now" is 12:00 that day.
 const NOW = new Date(2026, 10, 28, 12, 0, 0).getTime();
@@ -94,14 +110,19 @@ function serveLog() {
   );
 }
 
-async function renderScreen() {
-  await render(
+function screenOf(settings?: Settings) {
+  mockSettings = settings ?? mockSettings;
+  return (
     <SafeAreaProvider initialMetrics={initialMetrics}>
       <UndoProvider>
         <Index />
       </UndoProvider>
-    </SafeAreaProvider>,
+    </SafeAreaProvider>
   );
+}
+
+async function renderScreen() {
+  await render(screenOf());
 }
 
 async function advance(ms: number) {
@@ -110,11 +131,17 @@ async function advance(ms: number) {
   });
 }
 
+/** The "About N mg in your system" line, as its text. */
+function nowLine(): string {
+  return String(screen.getByText(/in your system/).props.children);
+}
+
 describe('Today screen', () => {
   beforeEach(() => {
     jest.spyOn(Date, 'now').mockReturnValue(NOW);
     jest.clearAllMocks();
     mockDataVersion = 0;
+    mockSettings = DEFAULT_TEST_SETTINGS;
     mockPersistence.status = 'unsupported';
     mockPersistence.hasDrinks = false;
     mockPersistence.dismissed = false;
@@ -136,8 +163,15 @@ describe('Today screen', () => {
 
     expect(screen.getByRole('header', { name: 'Today' })).toBeTruthy();
     // 95 + 30.6 = 125.6, rounded to 126. Yesterday's 40 mg isn't counted.
-    expect(screen.getByText('Today: 126 mg')).toBeTruthy();
+    expect(screen.getByText('Today: 126 of 400 mg daily guideline.')).toBeTruthy();
     expect(screen.getByText('Caffeine estimates only. Not medical advice.')).toBeTruthy();
+  });
+
+  it('shows the dashboard above the disclaimer, and the chart with its text alternative', async () => {
+    await renderScreen();
+
+    expect(screen.getByText(/in your system/)).toBeTruthy();
+    expect(screen.getByLabelText(/^Caffeine chart\./)).toBeTruthy();
   });
 
   it('lists today drinks newest first and leaves out yesterday', async () => {
@@ -148,12 +182,16 @@ describe('Today screen', () => {
     expect(screen.queryByText('Cola')).toBeNull();
   });
 
-  it('asks the log for today only', async () => {
+  it('asks the log for the chart range and the 6 hours and 7 days before it, once', async () => {
     await renderScreen();
 
+    // Bedtime 11 PM with 8 hours of sleep: the chart runs from 7 AM on 28 November to 7 AM on 29
+    // November (rule C1). Its start is earlier than the day's, so the query starts there.
+    // Then the lookback (rule C2) and 6 hours for early drinks are added before it.
+    expect(mockDrinks.listInRange).toHaveBeenCalledTimes(1);
     expect(mockDrinks.listInRange).toHaveBeenLastCalledWith({
-      start: new Date(2026, 10, 28).getTime(),
-      end: new Date(2026, 10, 29).getTime(),
+      start: new Date(2026, 10, 28).getTime() - (168 + 6) * HOUR_MS,
+      end: new Date(2026, 10, 29, 7).getTime(),
     });
   });
 
@@ -163,7 +201,7 @@ describe('Today screen', () => {
     await renderScreen();
 
     expect(screen.getByText('Nothing logged today. Tap Add drink to log one.')).toBeTruthy();
-    expect(screen.getByText('Today: 0 mg')).toBeTruthy();
+    expect(screen.getByText('Today: 0 of 400 mg daily guideline.')).toBeTruthy();
   });
 
   it('has no development test button', async () => {
@@ -209,30 +247,91 @@ describe('Today screen', () => {
     });
   });
 
-  it('re-reads the log when the data version changes', async () => {
-    const view = await render(
-      <SafeAreaProvider initialMetrics={initialMetrics}>
-        <UndoProvider>
-          <Index />
-        </UndoProvider>
-      </SafeAreaProvider>,
-    );
-    expect(screen.getByText('Today: 126 mg')).toBeTruthy();
+  it('re-reads the log when the data version changes, and updates the total', async () => {
+    const view = await render(screenOf());
+    expect(screen.getByText('Today: 126 of 400 mg daily guideline.')).toBeTruthy();
 
     logWithStore = [...logWithStore, drink({ id: 'new', takenAt: TODAY_1100, caffeineMg: 100 })];
     serveLog();
     mockDataVersion = 1;
     // A new element, so React renders the screen again and it reads the log again.
-    await view.rerender(
-      <SafeAreaProvider initialMetrics={initialMetrics}>
-        <UndoProvider>
-          <Index />
-        </UndoProvider>
-      </SafeAreaProvider>,
-    );
+    await view.rerender(screenOf());
     await act(async () => {});
 
-    expect(screen.getByText('Today: 226 mg')).toBeTruthy();
+    expect(screen.getByText('Today: 226 of 400 mg daily guideline.')).toBeTruthy();
+  });
+
+  it('updates the bedtime line when a threshold changes, without reading the log again', async () => {
+    const view = await render(screenOf());
+    const reads = mockDrinks.listInRange.mock.calls.length;
+    expect(screen.getByText(/your 30 mg sleep threshold/)).toBeTruthy();
+
+    // A settings change without a data version bump (feature 004 G5): the threshold only moves
+    // the wording, so the query range stays the same.
+    await view.rerender(screenOf({ ...DEFAULT_TEST_SETTINGS, sleepThresholdMg: 20 }));
+    await act(async () => {});
+
+    expect(screen.getByText(/your 20 mg sleep threshold/)).toBeTruthy();
+    expect(screen.queryByText(/your 30 mg sleep threshold/)).toBeNull();
+    expect(mockDrinks.listInRange.mock.calls.length).toBe(reads);
+  });
+
+  it('shows the "Set your bedtime" card and reads the log for the day when the bedtime is cleared', async () => {
+    const view = await render(screenOf());
+    const reads = mockDrinks.listInRange.mock.calls.length;
+
+    // The chart range moves with the bedtime (rule C1), so the screen reads the log again.
+    await view.rerender(screenOf({ ...DEFAULT_TEST_SETTINGS, bedtime: null }));
+    await act(async () => {});
+
+    expect(
+      screen.getByText('Set your bedtime to see how much caffeine will be left when you go to sleep.'),
+    ).toBeTruthy();
+    expect(screen.queryByText(/At bedtime/)).toBeNull();
+    expect(mockDrinks.listInRange.mock.calls.length).toBe(reads + 1);
+    expect(mockDrinks.listInRange).toHaveBeenLastCalledWith({
+      start: new Date(2026, 10, 28).getTime() - (168 + 6) * HOUR_MS,
+      end: new Date(2026, 10, 29).getTime(),
+    });
+  });
+
+  it('links the "Set your bedtime" card to Settings', async () => {
+    mockSettings = { ...DEFAULT_TEST_SETTINGS, bedtime: null };
+    await renderScreen();
+
+    await fireEvent.press(screen.getByRole('link', { name: 'Set your bedtime' }));
+
+    expect(mockRouter.push).toHaveBeenLastCalledWith('/settings');
+  });
+
+  it('leaves out soft-deleted drinks, which the log query never returns', async () => {
+    // A soft-deleted drink is kept in the store, but the repository's query leaves it out.
+    logWithStore = [
+      ...logWithStore,
+      drink({ id: 'gone', name: 'Deleted energy drink', takenAt: TODAY_1100, caffeineMg: 300, deletedAt: TODAY_1100 }),
+    ];
+    serveLog();
+    await renderScreen();
+
+    expect(screen.getByText('Today: 126 of 400 mg daily guideline.')).toBeTruthy();
+    expect(screen.queryByText('Deleted energy drink')).toBeNull();
+  });
+
+  it('updates the now line, the chart text, and not the log, each minute', async () => {
+    // One large drink, so the amount in the body falls by a whole milligram within a minute.
+    jest.useFakeTimers({ now: NOW });
+    logWithStore = [drink({ id: 'big', name: 'Large coffee', takenAt: TODAY_1100, caffeineMg: 1000 })];
+    serveLog();
+    await renderScreen();
+    const before = nowLine();
+    const chartBefore = String(screen.getByLabelText(/^Caffeine chart\./).props.accessibilityLabel);
+    const reads = mockDrinks.listInRange.mock.calls.length;
+
+    await advance(60_000);
+
+    expect(nowLine()).not.toBe(before);
+    expect(String(screen.getByLabelText(/^Caffeine chart\./).props.accessibilityLabel)).not.toBe(chartBefore);
+    expect(mockDrinks.listInRange.mock.calls.length).toBe(reads);
   });
 
   it('moves to the new day at midnight without a reload', async () => {
@@ -242,13 +341,13 @@ describe('Today screen', () => {
     serveLog();
     await renderScreen();
     expect(screen.queryByText('Late espresso')).toBeNull();
-    expect(screen.getByText('Today: 126 mg')).toBeTruthy();
+    expect(screen.getByText('Today: 126 of 400 mg daily guideline.')).toBeTruthy();
 
     // Advance past midnight (the timer fires shortly after the day ends).
     await advance(13 * 60 * 60 * 1000 + 1000);
 
     expect(screen.getByText('Late espresso')).toBeTruthy();
-    expect(screen.getByText('Today: 64 mg')).toBeTruthy();
+    expect(screen.getByText('Today: 64 of 400 mg daily guideline.')).toBeTruthy();
     expect(screen.queryByText('Brewed coffee')).toBeNull();
   });
 
