@@ -1,6 +1,6 @@
 # 005 Dashboard: plan
 
-**Status:** Draft, awaiting user review · **Spec:** [spec.md](spec.md) (approved 2026-11-29) · **Research:** [research.md](research.md)
+**Status:** Approved by the user (2026-11-29) · **Spec:** [spec.md](spec.md) (approved 2026-11-29) · **Research:** [research.md](research.md)
 
 ## Approach
 
@@ -23,7 +23,7 @@ contracts ─┬─► T1 domain: chartRange, summarize, screen-reader text ─�
   - `DashboardSummary`, as in the spec.
   - `DashboardDrink = { caffeineMg: number; takenAt: EpochMs }` (PD3).
   - `DOSE_LOOKBACK_HOURS = 168`, which the spec places in `src/domain/caffeine/lookback.ts` (T1 creates that file and re-exports it).
-- **`src/components/CaffeineChart.types.ts`:** the chart's props. They are `chart` (`DashboardSummary['chart']`), `now`, `sleepWindow`, `thresholdMg`, `zones` (`EFFECT_ZONES`), and `label`, the screen-reader text.
+- **`src/components/CaffeineChart.types.ts`:** the chart's props. They are `chart` (`DashboardSummary['chart']`), `now`, `sleepWindow`, `thresholdMg`, `zones` (`EFFECT_ZONES`), `formatTime` (for axis labels, C6), and `label`, the screen-reader text.
 
 ## Plan decisions
 
