@@ -21,6 +21,13 @@ const PAD_BOTTOM = 24;
 const MIN_LABEL_SPACING = 56;
 /** Tick spacings to try, in hours, from the finest to the coarsest. */
 const TICK_STEPS_HOURS = [3, 6, 12] as const;
+/**
+ * The app's system font. SVG text doesn't inherit it on the web (it falls back to a serif). Native
+ * platforms don't know the web names and use their system font.
+ */
+/** Room the "projected →" label needs to the right of the now line. */
+const PROJECTED_LABEL_WIDTH = 72;
+const CHART_FONT = '-apple-system, system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 
 interface CurvePoint {
   at: EpochMs;
@@ -75,14 +82,6 @@ export function CaffeineChart({
 
   const sleepEdges = sleepWindow
     ? { left: clampX(xOf(sleepWindow.start)), right: clampX(xOf(sleepWindow.end)) }
-    : null;
-
-  const dashedLabelPoint = dashed.length >= 2 ? dashed[Math.floor(dashed.length / 2)] : null;
-  const projectedLabel = dashedLabelPoint
-    ? {
-        x: Math.min(Math.max(xOf(dashedLabelPoint.at), plot.left + 24), plot.right - 24),
-        y: Math.max(yOf(dashedLabelPoint.mg) - 8, plot.top + 10),
-      }
     : null;
 
   const axisLabelMg = [0, Math.round(axisMax / 2), Math.round(axisMax)];
@@ -146,6 +145,7 @@ export function CaffeineChart({
                 strokeDasharray={[4, 3]}
               />
               <SvgText
+              fontFamily={CHART_FONT}
                 x={sleepEdges.left + 4}
                 y={plot.bottom - 6}
                 fontSize={11}
@@ -161,6 +161,7 @@ export function CaffeineChart({
                 strokeWidth={2}
               />
               <SvgText
+              fontFamily={CHART_FONT}
                 x={sleepEdges.right - 4}
                 y={yOf(thresholdMg) - 4}
                 fontSize={11}
@@ -199,17 +200,6 @@ export function CaffeineChart({
               strokeDasharray={[6, 4]}
             />
           ) : null}
-          {projectedLabel ? (
-            <SvgText
-              x={projectedLabel.x}
-              y={projectedLabel.y}
-              fontSize={11}
-              textAnchor="middle"
-              fill={colors.textMuted}>
-              projected
-            </SvgText>
-          ) : null}
-
           {nowInRange ? (
             <>
               <Line
@@ -220,9 +210,26 @@ export function CaffeineChart({
                 stroke={colors.text}
                 strokeWidth={1.5}
               />
-              <SvgText x={xNow + 4} y={plot.top + 12} fontSize={11} fill={colors.text}>
+              {/* In the top padding, clear of the zone labels: the past is left of the line, the projection right of it. */}
+              <SvgText
+                fontFamily={CHART_FONT}
+                x={xNow - 4}
+                y={plot.top - 4}
+                fontSize={11}
+                textAnchor="end"
+                fill={colors.text}>
                 Now
               </SvgText>
+              {dashed.length >= 2 && xNow + PROJECTED_LABEL_WIDTH <= width ? (
+                <SvgText
+                  fontFamily={CHART_FONT}
+                  x={xNow + 4}
+                  y={plot.top - 4}
+                  fontSize={11}
+                  fill={colors.textMuted}>
+                  projected →
+                </SvgText>
+              ) : null}
             </>
           ) : null}
 
@@ -242,6 +249,7 @@ export function CaffeineChart({
 
           {axisLabelMg.map((mg) => (
             <SvgText
+              fontFamily={CHART_FONT}
               key={mg}
               x={plot.left - 6}
               y={yOf(mg) + 4}
@@ -254,6 +262,7 @@ export function CaffeineChart({
 
           {ticks.map((at) => (
             <SvgText
+              fontFamily={CHART_FONT}
               key={at}
               x={xOf(at)}
               y={plot.bottom + 16}
@@ -303,7 +312,7 @@ function ZoneBand({ zone, plot, yTop, yBottom, textColor, lineColor }: ZoneBandP
           strokeDasharray={[4, 3]}
         />
       ) : null}
-      <SvgText x={plot.left + 4} y={yTop + 13} fontSize={11} fill={textColor}>
+      <SvgText fontFamily={CHART_FONT} x={plot.left + 4} y={yTop + 13} fontSize={11} fill={textColor}>
         {zoneLabel(zone)}
       </SvgText>
     </>

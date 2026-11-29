@@ -124,7 +124,7 @@ describe('CaffeineChart', () => {
 
     expect(solidPaths(view)).toHaveLength(1);
     expect(dashedPaths(view)).toHaveLength(1);
-    expect(drawnTexts(view)).toContain('projected');
+    expect(drawnTexts(view)).toContain('projected →');
   });
 
   it('draws only a solid curve when now is after the range', async () => {
