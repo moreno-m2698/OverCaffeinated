@@ -1,6 +1,6 @@
 # 004 Settings: spec
 
-**Status:** Approved by the user (2026-11-29) · **Branch:** `feature/004-settings` · **Research:** [research.md](research.md) · **Builds on:** [002 caffeine model](../002-caffeine-model/spec.md), [003 drink logging](../003-drink-logging/spec.md)
+**Status:** Approved by the user (2026-11-29). Sensitivity profile moved to 007 at the user's request (D9, 2026-11-29) · **Branch:** `feature/004-settings` · **Research:** [research.md](research.md) · **Builds on:** [002 caffeine model](../002-caffeine-model/spec.md), [003 drink logging](../003-drink-logging/spec.md)
 
 ## Summary
 
@@ -8,12 +8,13 @@ This feature adds the settings that the caffeine model and later features use:
 
 - bedtime
 - sleep duration
-- sensitivity profile
 - sleep threshold
 - daily guideline
 - volume unit
 
 Settings are stored on the device and take effect right away.
+
+The sensitivity profile isn't part of this feature. It moves to its own feature, [007 caffeine sensitivity](../007-caffeine-sensitivity/spec.md) (D9). Until then, every estimate uses the `average` profile (`DEFAULT_PROFILE`, [002 M6](../002-caffeine-model/spec.md#caffeine-in-the-body)).
 
 It also adds an "About the estimates" screen. That screen explains in plain language how the numbers are worked out and where they come from, as Principle III requires.
 
@@ -23,7 +24,6 @@ It also adds an "About the estimates" screen. That screen explains in plain lang
 |---|---|---|---|---|
 | `bedtime` | `ClockTime \| null` | `null` (not set) | any time of day on a 5-minute step (:00, :05, … :55) ([002 T4](../002-caffeine-model/spec.md#time)) | 005, 006 |
 | `sleepMinutes` | number | 480 (8 hours) | 0–1,440 minutes (0 to 24 hours), in steps of 5 (`SLEEP_MINUTES`, [002 T4](../002-caffeine-model/spec.md#time)) | the sleep window and the inferred wake time ([002 T4, T8](../002-caffeine-model/spec.md#time), [D8](../002-caffeine-model/spec.md#decisions)) |
-| `profile` | `ProfileId` | `average` (`DEFAULT_PROFILE`) | `faster`, `average`, `slower` ([002 M6](../002-caffeine-model/spec.md#caffeine-in-the-body)) | every estimate |
 | `sleepThresholdMg` | number | 30 (`DEFAULT_SLEEP_THRESHOLD_MG`, [002 Z2](../002-caffeine-model/spec.md#thresholds-and-zones)) | 5–150, in steps of 5 | 005, 006 |
 | `dailyLimitMg` | number | 400 (`DEFAULT_DAILY_LIMIT_MG`, [002 Z3](../002-caffeine-model/spec.md#thresholds-and-zones)) | 50–1,000, in steps of 25 | 005, 006 |
 | `volumeUnit` | `VolumeUnit \| null` | `null` (match the device) | `ml`, `floz`, or `null` | the caffeine-amount input ([003 behavior 19](../003-drink-logging/spec.md#caffeine-amount-input-shared-by-custom-drinks-editing-and-my-drinks)) |
@@ -50,48 +50,42 @@ Defaults come from the domain constants in 002, never from numbers copied into t
    - **Not set.** Bedtime starts as "Not set". The duration picker and preview are still shown, using the stored duration.
    - **Clear bedtime.** A "Clear bedtime" action sets the bedtime back to "Not set" right away. It needs no preview, because there's no wake time to show. The stored duration is kept.
    - The Sleep section describes only what the app does at that point (D6). Later features add their own wording when they ship.
-2. **How fast you clear caffeine.**
-   - Three choices, with plain descriptions:
-     - Faster: about a 3.5-hour half-life
-     - Average: about 5 hours
-     - Slower: about 8 hours
-   - The half-lives come from `PROFILES`.
-   - One sentence explains that smoking tends to speed clearance, and that some medications (including oral contraceptives) and pregnancy slow it. It links to "About the estimates".
-   - A note says that people who are pregnant, trying to conceive, or breastfeeding should talk to their health care provider about caffeine ([002 D9](../002-caffeine-model/spec.md#decisions)).
-3. **Limits.**
+2. **Limits.**
    - The sleep threshold and the daily guideline each get:
      - a stepper with its unit
      - a "Reset to default" action
      - one sentence on where the default comes from, linked to "About the estimates"
    - The sleep threshold is described as "estimated caffeine still in your body at bedtime".
    - The daily guideline is described as "total caffeine consumed in a day".
-4. **Units.** "Match my device", "Milliliters (mL)", or "Fluid ounces (fl oz)".
-5. **Saving.**
+   - Under the daily guideline, a note says that people who are pregnant, trying to conceive, or breastfeeding should talk to their health care provider about caffeine ([002 D9](../002-caffeine-model/spec.md#decisions)).
+3. **Units.** "Match my device", "Milliliters (mL)", or "Fluid ounces (fl oz)".
+4. **Saving.**
    - Every change outside the Sleep section is saved right away. The Sleep section saves only when the user confirms (behavior 1).
    - Once a change is saved, every screen that uses the setting uses the new value without a reload (G5).
    - A save that fails is handled by G6.
-6. **Links.** A link to "About the estimates" at the bottom of the screen.
+5. **Links.** A link to "About the estimates" at the bottom of the screen.
 
 ### Today screen
 
-7. A "Settings" button joins the existing "Add drink" and "My drinks" buttons. Today has no header bar.
-8. A link to "About the estimates" appears at the bottom of the Today screen.
+6. A "Settings" button joins the existing "Add drink" and "My drinks" buttons. Today has no header bar.
+7. A link to "About the estimates" appears at the bottom of the Today screen.
 
 The "Set your bedtime" card on Today moves to feature 005. That's the first feature that shows something based on the bedtime (D6).
 
 ### About the estimates (`/about`)
 
-9. A plain-language page, linked from Settings and from Today. It covers:
+8. A plain-language page, linked from Settings and from Today. It covers:
    - These are estimates, not medical advice.
    - How the model works: absorption, with the time to peak worked out from the 002 constants (about 45 minutes), then clearing by half every half-life.
    - What the model leaves out: food, medications, health conditions, differences between drinks, and very large doses.
-   - Where each profile's half-life comes from.
+   - That every estimate assumes an average half-life of about 5 hours (`PROFILES.average`), and where that figure comes from.
+   - That real half-lives vary from person to person: smoking tends to speed clearance, and some medications (including oral contraceptives) and pregnancy slow it.
    - How the 30 mg sleep default was derived from the 2023 meta-analysis's 8.8-hour coffee cutoff, and why it's an estimate ([002 D5](../002-caffeine-model/spec.md#decisions)).
    - The daily guideline's source.
    - That the effect zones are an approximation ([002 D6](../002-caffeine-model/spec.md#decisions)).
    - That the setting ranges in D3 and the 8-hour sleep default in D5 are design choices, not health recommendations.
    - A list of sources, with links and access dates.
-10. Every number on the page comes from the 002 constants or from the built-in sources, so the page can't drift from the code (Principle IV).
+9. Every number on the page comes from the 002 constants or from the built-in sources, so the page can't drift from the code (Principle IV).
 
 ## Rules
 
@@ -128,7 +122,6 @@ The "Set your bedtime" card on Today moves to feature 005. That's the first feat
 export interface Settings {
   bedtime: ClockTime | null;
   sleepMinutes: number;                          // SLEEP_MINUTES limits (002)
-  profile: ProfileId;
   sleepThresholdMg: number;
   dailyLimitMg: number;
   volumeUnit: VolumeUnit | null;
@@ -206,10 +199,10 @@ On the web, react-native-web ignores `accessibilityState`, so the radio groups, 
    - After confirming, a reload keeps both values.
    - Changing the duration and pressing Cancel brings back the confirmed values.
    - "Clear bedtime" sets bedtime to "Not set" and keeps the duration.
-10. **Browser check of instant saves:** changing the profile, each stepper, and the unit each survive a reload.
+10. **Browser check of instant saves:** each stepper and the unit choice survive a reload.
 11. Every number on `/about` matches the 002 constants, including the time to peak worked out from them. A test renders the page and checks for them.
 12. **Accessibility:**
-    - The profile and unit choices work as labeled radio groups.
+    - The unit choice works as a labeled radio group.
     - Steppers announce their value and unit.
     - Everything works with the keyboard alone on the web.
     - Both themes pass Web Content Accessibility Guidelines (WCAG) AA contrast.
@@ -248,14 +241,19 @@ On the web, react-native-web ignores `accessibilityState`, so the radio groups, 
   - 003c's `TimeField` picks a moment (date and time, with a minimum and a maximum).
   - A bedtime is a time of day with no date.
   - A separate `ClockTimeField` keeps both contracts simple, instead of one component with two modes.
+- **D9. The sensitivity profile moves to its own feature.**
+  - During planning (2026-11-29), the user asked for time to think about how a profile change should affect estimates. Changing it recalculates every estimate, including past ones, because drinks store only their amount and time.
+  - The setting, its wording, and that question move to [007 caffeine sensitivity](../007-caffeine-sensitivity/spec.md).
+  - Until then, every estimate uses `DEFAULT_PROFILE` (`average`, 5 hours), and the About page says so (Principle III).
+  - Settings are key-value rows (D2), so 007 adds the `profile` key without a migration.
 
 ## Constitution check
 
 | Principle | How this spec complies |
 |---|---|
-| I. Local-first and private | Settings stay on the device. The profile wording avoids asking about health conditions. |
+| I. Local-first and private | Settings stay on the device. |
 | II. Data survives | Migration 3 is tested. Invalid values fall back to defaults without deleting anything (G2). D2 records the one exception. |
-| III. Evidence-based and honest | Defaults are cited. The About page explains the model, its simplifications, and its sources, and says these are estimates, not medical advice. D3 and D5 are labeled design choices. D6 keeps the wording from getting ahead of the app. |
+| III. Evidence-based and honest | Defaults are cited. The About page explains the model, its simplifications (including the one assumed half-life), and its sources, and says these are estimates, not medical advice. D3 and D5 are labeled design choices. D6 keeps the wording from getting ahead of the app. |
 | IV. One source of truth | Defaults, limits, and the About page's numbers come from the 002 constants. |
 | V. Degrades gracefully | See the platform table above. |
 | VI. Rules, code, tests | Rules G1–G7, each with an acceptance criterion. |

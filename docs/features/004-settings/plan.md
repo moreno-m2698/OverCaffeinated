@@ -60,13 +60,13 @@ The function contracts in the spec (`DEFAULT_SETTINGS`, `SETTING_LIMITS`, `isVal
   - A `Stepper` component has − and + buttons labeled "Decrease …" and "Increase …".
   - The value and unit are shown as text in a polite live region.
   - At the minimum or maximum, the matching button is disabled, with an explicit `aria-disabled`.
-- **PD9. Choice groups.** The profile and unit choices use a shared `ChoiceGroup` component. It follows `CaffeineAmountInput`'s radio pattern: `radiogroup`, `radio`, and explicit `aria-checked`.
+- **PD9. Choice groups.** The unit choice uses a `ChoiceGroup` component, which 007 can reuse for the profile. It follows `CaffeineAmountInput`'s radio pattern: `radiogroup`, `radio`, and explicit `aria-checked`.
 - **PD10. Messages on the web.** `announce()` does nothing on the web, so the G6 messages use `accessibilityLiveRegion="polite"`, as `DrinkForm` does.
 - **PD11. Unconfirmed sleep changes are local state.** The Sleep section keeps its draft bedtime and duration in component state. Leaving the screen unmounts it, which discards the draft (behavior 1).
 - **PD12. Sources for the About page.**
   - The page reads a typed source list in `src/domain/sources.ts`. It reuses `FDA_SPILLING_THE_BEANS` from `builtin.ts` instead of copying it.
   - Each entry has a title, a stable link (PubMed or DOI, as verified in research), and an access date.
-  - The medication sentence uses only what a verified source supports (see research).
+  - The About page's sentence on how half-lives vary uses only what a verified source supports (see research).
 
 ## Tasks
 
@@ -87,7 +87,7 @@ The function contracts in the spec (`DEFAULT_SETTINGS`, `SETTING_LIMITS`, `isVal
 
 ### T2. Storage and `useSettings`
 
-- **Goal:** rules G1–G6 at the data level, and behavior 5's "without a reload".
+- **Goal:** rules G1–G6 at the data level, and behavior 4's "without a reload".
 - **Owns:**
   - `src/data/db/migrations.ts` and `migrations.test.node.ts`. That test has these fixes:
     - the failing-migration test moves to version `MIGRATIONS.length + 1`
@@ -117,7 +117,7 @@ The function contracts in the spec (`DEFAULT_SETTINGS`, `SETTING_LIMITS`, `isVal
 
 ### T4. Settings screen and Today
 
-- **Goal:** behaviors 1–8 on screen, including G6 messages.
+- **Goal:** behaviors 1–7 on screen, including G6 messages.
 - **Owns:**
   - `src/app/settings.tsx`
   - `src/components/SleepSchedule.tsx`, `Stepper.tsx`, and `ChoiceGroup.tsx`, and their native tests
@@ -132,7 +132,7 @@ The function contracts in the spec (`DEFAULT_SETTINGS`, `SETTING_LIMITS`, `isVal
 
 ### T5. About the estimates
 
-- **Goal:** behaviors 9 and 10.
+- **Goal:** behaviors 8 and 9.
 - **Owns:**
   - `src/app/about.tsx`
   - `src/domain/sources.ts` and its test
