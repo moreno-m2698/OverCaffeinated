@@ -1,4 +1,4 @@
-import { formatClockTime } from '@/domain/time/clock';
+import { formatClockTime, formatMoment } from '@/domain/time/clock';
 
 // Some locales put a narrow no-break space before AM and PM. Tests compare with plain spaces.
 const plain = (text: string): string => text.replace(/[  ]/g, ' ');
@@ -22,5 +22,23 @@ describe('PD6: formatClockTime', () => {
     expect(() => formatClockTime({ hour: 12, minute: 60 }, 'en-US')).toThrow(/minute/);
     expect(() => formatClockTime({ hour: 12.5, minute: 0 }, 'en-US')).toThrow(/hour/);
     expect(() => formatClockTime({ hour: 12, minute: NaN }, 'en-US')).toThrow(/minute/);
+  });
+});
+
+describe('formatMoment (feature 005 PD5, C6)', () => {
+  it('C6: en-US shows a local moment as a 12-hour time with AM or PM', () => {
+    expect(plain(formatMoment(new Date(2026, 5, 15, 10, 45).getTime(), 'en-US'))).toBe('10:45 AM');
+    expect(plain(formatMoment(new Date(2026, 5, 15, 23, 0).getTime(), 'en-US'))).toBe('11:00 PM');
+    expect(plain(formatMoment(new Date(2026, 5, 15, 0, 5).getTime(), 'en-US'))).toBe('12:05 AM');
+  });
+
+  it('C6: en-GB shows a local moment as a 24-hour time, with no AM or PM', () => {
+    expect(plain(formatMoment(new Date(2026, 5, 15, 7, 0).getTime(), 'en-GB'))).toBe('7:00');
+    expect(plain(formatMoment(new Date(2026, 5, 15, 22, 45).getTime(), 'en-GB'))).toBe('22:45');
+  });
+
+  it('C6: a moment with minutes shows them, and a time on the hour shows :00', () => {
+    expect(plain(formatMoment(new Date(2026, 5, 15, 9, 5).getTime(), 'en-US'))).toBe('9:05 AM');
+    expect(plain(formatMoment(new Date(2026, 5, 15, 9, 0).getTime(), 'en-US'))).toBe('9:00 AM');
   });
 });
