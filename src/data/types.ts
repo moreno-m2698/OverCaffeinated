@@ -1,9 +1,10 @@
-// Contract: data-layer types (feature 003 spec "Contracts" and 003a spec "Contracts").
+// Contract: data-layer types (feature 003 spec "Contracts", 003a spec "Contracts", and 004 spec
+// "Contracts").
 // Written by the orchestrator. Read-only to subagents.
 
 import type { SqlDatabase } from '@/data/db/sql';
 import type { UserPreset } from '@/domain/presets/types';
-import type { EpochMs, TimeRange } from '@/domain/types';
+import type { ClockTime, EpochMs, InstantSettingKey, Settings, TimeRange } from '@/domain/types';
 
 /** One schema change (feature rule S5). Never edited after it ships. */
 export interface Migration {
@@ -88,4 +89,27 @@ export interface RepositoryDeps {
   uuid(): string;
   /** Called once after every successful write (003a A4). */
   onWrite(): void;
+}
+
+/**
+ * The settings store (feature 004 rules G1–G3). Writes never call `RepositoryDeps.onWrite`, so
+ * they don't bump the data version (004 G5, which overrides 003a A4 for settings).
+ */
+export interface SettingsRepository {
+  /** Every setting, with defaults for missing keys and invalid stored values (G2). */
+  get(): Promise<Settings>;
+  /** Saves one instant setting. Throws on an invalid value and stores nothing (G2). */
+  set<K extends InstantSettingKey>(key: K, value: Settings[K]): Promise<void>;
+  /** Saves bedtime and sleep duration in one transaction. Throws on invalid values (G2). */
+  confirmSleep(bedtime: ClockTime, sleepMinutes: number): Promise<void>;
+  /** Sets bedtime back to not set. Keeps the sleep duration. */
+  clearBedtime(): Promise<void>;
+}
+
+/** What `useSettings()` returns (004 G5). `settings` updates only after a write succeeds. */
+export interface SettingsValue {
+  settings: Settings;
+  set: SettingsRepository['set'];
+  confirmSleep: SettingsRepository['confirmSleep'];
+  clearBedtime: SettingsRepository['clearBedtime'];
 }

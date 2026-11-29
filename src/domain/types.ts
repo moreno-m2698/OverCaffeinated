@@ -1,5 +1,8 @@
 // Contract: shared domain types for feature 002 (docs/features/002-caffeine-model/spec.md,
-// "Contracts"). Written by the orchestrator. Read-only to subagents.
+// "Contracts") and feature 004 (docs/features/004-settings/spec.md, "Contracts").
+// Written by the orchestrator. Read-only to subagents.
+
+import type { VolumeUnit } from '@/domain/units';
 
 /** Milliseconds since the Unix epoch (rule T1). */
 export type EpochMs = number;
@@ -41,3 +44,23 @@ export interface EffectZone {
   maxMg: number | null;
   label: string;
 }
+
+/**
+ * The user's settings (feature 004). Defaults and limits are in src/domain/settings.ts.
+ * The sensitivity profile isn't here yet: it's added by feature 007 (004 D9).
+ */
+export interface Settings {
+  /** null means not set (004 D1). Minutes are on a 5-minute step (002 T4). */
+  bedtime: ClockTime | null;
+  /** 0–1,440 in steps of 5 (002 SLEEP_MINUTES). */
+  sleepMinutes: number;
+  /** 5–150 in steps of 5 (004 D3). */
+  sleepThresholdMg: number;
+  /** 50–1,000 in steps of 25 (004 D3). */
+  dailyLimitMg: number;
+  /** null means match the device (004 G4). */
+  volumeUnit: VolumeUnit | null;
+}
+
+/** Settings saved right away. Bedtime and sleep duration save only together, on confirm (004 D4). */
+export type InstantSettingKey = Exclude<keyof Settings, 'bedtime' | 'sleepMinutes'>;

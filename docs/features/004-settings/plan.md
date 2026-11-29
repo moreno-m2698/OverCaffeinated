@@ -1,6 +1,6 @@
 # 004 Settings: plan
 
-**Status:** Draft, awaiting user review · **Spec:** [spec.md](spec.md) (approved 2026-11-29) · **Research:** [research.md](research.md)
+**Status:** Approved by the user (2026-11-29) · **Spec:** [spec.md](spec.md) (approved 2026-11-29) · **Research:** [research.md](research.md)
 
 ## Approach
 
@@ -38,9 +38,7 @@ The function contracts in the spec (`DEFAULT_SETTINGS`, `SETTING_LIMITS`, `isVal
 - **PD2. Settings writes don't bump `dataVersion`.**
   - 003a's `commitWrite` always calls `onWrite`, which bumps `dataVersion`.
   - The settings repository calls `db.transaction` directly instead, and the provider updates its settings state after the write succeeds (G5).
-  - This departs from [003a A4](../003-drink-logging/a-drink-storage/spec.md#rules-specific-to-this-subfeature) ("…then bumps the data version"). The constitution's documentation standards require the newer spec to say so. With the user's approval of this plan, the orchestrator will:
-    - add "This overrides 003a A4 for settings writes" to 004 G5
-    - add a one-line pointer at 003a A4
+  - This departs from [003a A4](../003-drink-logging/a-drink-storage/spec.md#rules-specific-to-this-subfeature) ("…then bumps the data version"). As the constitution's documentation standards require, 004 G5 states the override, and 003a A4 has a one-line pointer to it (approved by the user with this plan).
 - **PD3. Upsert.** Writes use `INSERT INTO settings … ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`. SQLite has supported this since 3.24 (2018). Node tests run it on `node:sqlite`, and the browser check confirms it on the web build.
 - **PD4. Time to peak.**
   - T1 adds `timeToPeakHours(params)` to `src/domain/caffeine/model.ts`, using the closed form `ln(kₐ/kₑ) / (kₐ − kₑ)`, where `kₑ = ln 2 / half-life`.

@@ -106,7 +106,7 @@ The "Set your bedtime" card on Today moves to feature 005. That's the first feat
   - The storage provider reads the settings while it opens the database, before it reports ready ([003a](../003-drink-logging/a-drink-storage/spec.md#behavior)). Screens never see the defaults flash in before the stored values.
   - A failed read shows the storage error screen, like a failed open ([003a A2](../003-drink-logging/a-drink-storage/spec.md#rules-specific-to-this-subfeature)).
   - The provider holds the current `Settings` and updates them only after a write succeeds.
-  - Settings writes don't change `dataVersion`, because no drink or preset changed.
+  - Settings writes don't change `dataVersion`, because no drink or preset changed. This overrides [003a A4](../003-drink-logging/a-drink-storage/spec.md#rules-specific-to-this-subfeature) for writes to the five settings above (bedtime, sleep duration, sleep threshold, daily guideline, and volume unit). Writes to drinks, presets, and hidden presets still bump the data version. (Approved by the user with the plan, 2026-11-29.)
 - **G6. Failed saves.**
   - If an instant-save change fails, the control returns to the stored value. A message, "Couldn't save this setting. Try again.", appears next to it and is announced to screen readers.
   - If confirming the sleep schedule fails, the pickers keep the unconfirmed values and the screen shows the same kind of message.
