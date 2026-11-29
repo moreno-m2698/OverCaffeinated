@@ -83,6 +83,7 @@ contracts ─┬─► T1 domain: chartRange, summarize, screen-reader text ─�
   - `src/app/index.tsx` and `src/__tests__/index-screen.test.native.tsx`
   - `src/components/DashboardSummary.tsx` (the "now", bedtime, and total lines, plus the bedtime card) and its native test
   - `src/components/DrinkRow.tsx` (only switching to `formatMoment`)
+  - `src/components/useNow.ts` and its native test: the 60-second tick and the re-check when the app becomes visible (PD6). Added when T3 started, pending the user's approval.
 - **Contracts:** both contract files, plus `useSettings` and `useDataVersion`.
 - **Done when:**
   - Acceptance criteria 7 (data and settings updates, in tests) and 8 (a fake clock moving 1 minute) pass.
