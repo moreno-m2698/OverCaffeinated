@@ -1,6 +1,6 @@
 # 005 Dashboard: spec
 
-**Status:** Approved by the user (2026-11-29) · **Branch:** `feature/005-dashboard` · **Research:** [research.md](research.md) · **Builds on:** [002](../002-caffeine-model/spec.md), [003](../003-drink-logging/spec.md), [004](../004-settings/spec.md)
+**Status:** Approved by the user (2026-11-29). C5 revised during planning, approved by the user (2026-11-29) · **Branch:** `feature/005-dashboard` · **Research:** [research.md](research.md) · **Builds on:** [002](../002-caffeine-model/spec.md), [003](../003-drink-logging/spec.md), [004](../004-settings/spec.md)
 
 ## Summary
 
@@ -38,7 +38,7 @@ Every estimate uses the `average` profile (`DEFAULT_PROFILE`) until [007 caffein
   - 100 mg
 
   Zone bands are drawn only where they fall inside the axis.
-- **C5. Display rounding.** Amounts are shown in whole mg ([002 M8](../002-caffeine-model/spec.md#caffeine-in-the-body)), and comparisons with the threshold use the unrounded values. When the rounded figure equals the threshold, the wording follows the unrounded comparison, so the screen never says "30 mg, above your 30 mg threshold" without the value actually being above it. If that happens, the number is shown with one decimal place instead.
+- **C5. Display rounding.** Amounts are shown in whole mg ([002 M8](../002-caffeine-model/spec.md#caffeine-in-the-body)), and comparisons with the threshold use the unrounded values. When the rounded amount equals the threshold, the wording says "just below" or "just above", following the unrounded comparison, for example "about 30 mg, just below your 30 mg sleep threshold". The screen never shows a number that contradicts the comparison. (Revised during planning, 2026-11-29: the earlier one-decimal rule still showed "30.0 mg, below" for 29.96 mg. The user chose this wording.)
 - **C6. Times** are shown in the device's 12- or 24-hour format: moments like drink times the way `DrinkRow` shows them, and clock times like the bedtime with `formatClockTime` ([004](../004-settings/spec.md)).
 
 ## Contracts
@@ -97,7 +97,7 @@ The screen calls `summarize` and renders. All the math lives in `src/domain/` (P
 3. **C3:** `summarize` reports the same "now" value as `amountAt` from 002 for the same drinks and parameters.
 4. **Behavior 2:** before bedtime, the reported value is the amount at bedtime. During the window, it's the peak from now to the inferred wake time.
 5. **C4:** the axis maximum follows the rule, including when no drinks are logged (100 mg axis, flat line at 0).
-6. **C5:** with a 30 mg threshold, a bedtime value of 30.2 mg reads as "30.2 mg, above", 29.6 mg reads as "29.6 mg, below", and 25 mg reads as "25 mg, below".
+6. **C5:** with a 30 mg threshold, a bedtime value of 30.2 mg reads "about 30 mg, just above", 29.96 mg reads "about 30 mg, just below", 31 mg reads "about 31 mg, above", and 25 mg reads "about 25 mg, below".
 7. In the browser:
    - Logging a drink updates the number, the curve, and the bedtime line at once.
    - Changing the bedtime, sleep duration, threshold, or daily guideline in Settings updates the Today screen without a reload.
