@@ -1,8 +1,8 @@
 // React Native Testing Library reads native host components, so this test runs only in
 // jest-expo's iOS and Android projects (the `.test.native.tsx` name). The repositories, the
 // persistent storage state, and the settings are fakes behind the StorageProvider hooks, the router
-// is a fake behind expo-router, and time is faked. The real useToday and useNow hooks run, so the
-// day moves at midnight and the numbers move every minute (feature 005 behaviors 5 and 7).
+// is a fake behind expo-router, and time is faked. The real useNow hook runs, so the
+// numbers and the day move every minute (feature 005 behaviors 5 and 7).
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
