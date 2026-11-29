@@ -1,6 +1,6 @@
 # 005 Dashboard: spec
 
-**Status:** Draft, awaiting user review · **Branch:** `feature/005-dashboard` · **Builds on:** [002](../002-caffeine-model/spec.md), [003](../003-drink-logging/spec.md), [004](../004-settings/spec.md)
+**Status:** Approved by the user (2026-11-29) · **Branch:** `feature/005-dashboard` · **Research:** [research.md](research.md) · **Builds on:** [002](../002-caffeine-model/spec.md), [003](../003-drink-logging/spec.md), [004](../004-settings/spec.md)
 
 ## Summary
 
