@@ -6,10 +6,56 @@ import { createElement as mockCreateElement } from 'react';
 import { TextInput as mockTextInput } from 'react-native';
 
 import { DrinkForm, type DrinkFormInitial, type DrinkFormProps } from '@/components/DrinkForm';
+import type { DrinkEntry } from '@/data/types';
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 const NOW = Date.UTC(2026, 10, 28, 15, 0, 0);
+
+const mockRouter = {
+  push: jest.fn(),
+  back: jest.fn(),
+  replace: jest.fn(),
+  canGoBack: jest.fn(() => true),
+};
+
+jest.mock('expo-router', () => ({
+  useRouter: () => mockRouter,
+}));
+
+const mockDrinks = {
+  recentPresetIds: jest.fn(),
+  add: jest.fn(),
+  update: jest.fn(),
+  softDelete: jest.fn(),
+  restore: jest.fn(),
+  listInRange: jest.fn(),
+  logAgain: jest.fn(),
+};
+
+// Bedtime 23:00, an 8-hour sleep, a 30 mg sleep threshold, and a 400 mg daily guideline (feature 006).
+const mockSettings = {
+  bedtime: { hour: 23, minute: 0 },
+  sleepMinutes: 480,
+  sleepThresholdMg: 30,
+  dailyLimitMg: 400,
+  volumeUnit: null,
+};
+
+jest.mock('@/data/StorageProvider', () => ({
+  useDrinks: () => mockDrinks,
+  useDataVersion: () => 0,
+  useSettings: () => ({
+    settings: mockSettings,
+    set: jest.fn(),
+    confirmSleep: jest.fn(),
+    clearBedtime: jest.fn(),
+  }),
+}));
+
+jest.mock('@/components/useNow', () => ({
+  useNow: () => Date.now(),
+}));
 
 jest.mock('@/platform/TimeField', () => {
   return {
@@ -56,7 +102,26 @@ async function renderForm(overrides: Partial<DrinkFormProps> = {}) {
     ...overrides,
   };
   await render(<DrinkForm {...props} />);
+  await act(async () => {});
   return { onSubmit };
+}
+
+/** A logged drink for the day's total (feature 006). */
+function loggedDrink(overrides: Partial<DrinkEntry>): DrinkEntry {
+  return {
+    id: 'other',
+    name: 'Earlier drink',
+    caffeineMg: 100,
+    takenAt: NOW - HOUR,
+    presetId: null,
+    servingLabel: null,
+    volumeMl: null,
+    mgPer100ml: null,
+    createdAt: NOW,
+    updatedAt: NOW,
+    deletedAt: null,
+    ...overrides,
+  };
 }
 
 async function type(label: string, text: string) {
@@ -84,6 +149,7 @@ function logButton() {
 beforeEach(() => {
   jest.clearAllMocks();
   jest.spyOn(Date, 'now').mockReturnValue(NOW);
+  mockDrinks.listInRange.mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -372,5 +438,54 @@ describe('DrinkForm time (feature 003c rule C2 and C2a)', () => {
 
     expect(screen.getByText('Pick a time today or yesterday')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  });
+});
+
+describe('DrinkForm intake warnings (feature 006)', () => {
+  it('shows both warnings above the button, and Log drink still saves with one press', async () => {
+    mockDrinks.listInRange.mockResolvedValue([loggedDrink({ caffeineMg: 360 })]);
+    const { onSubmit } = await renderForm();
+
+    await type('Name', 'Morning mug');
+    await type('Caffeine (mg)', '47');
+
+    expect(screen.getByText('May affect your sleep.')).toBeTruthy();
+    expect(screen.getByText("This drink would bring today's total to 407 mg, above your 400 mg daily guideline.")).toBeTruthy();
+    expect(logButton()).toBeEnabled();
+
+    await press(logButton());
+
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'Morning mug', caffeineMg: 47, takenAt: NOW }),
+      false,
+    );
+    expect(screen.queryByText(/Are you sure\?/)).toBeNull();
+  });
+
+  it('shows no warning while the amount is invalid', async () => {
+    mockDrinks.listInRange.mockResolvedValue([loggedDrink({ caffeineMg: 360 })]);
+    await renderForm();
+
+    await type('Name', 'Morning mug');
+    await type('Caffeine (mg)', '47');
+    expect(screen.getByText('Above your daily guideline.')).toBeTruthy();
+
+    await type('Caffeine (mg)', '');
+
+    expect(screen.queryByText('Above your daily guideline.')).toBeNull();
+    expect(screen.queryByText('May affect your sleep.')).toBeNull();
+    expect(logButton()).toBeDisabled();
+  });
+
+  it('shows no warning when the drinks are under both limits', async () => {
+    mockDrinks.listInRange.mockResolvedValue([loggedDrink({ caffeineMg: 100 })]);
+    await renderForm();
+
+    await type('Name', 'Green tea');
+    await type('Caffeine (mg)', '25');
+
+    expect(screen.queryByText('Above your daily guideline.')).toBeNull();
+    expect(screen.queryByText('May affect your sleep.')).toBeNull();
   });
 });

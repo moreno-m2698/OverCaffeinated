@@ -39,11 +39,30 @@ const mockDrinks = {
 };
 const mockShow = jest.fn();
 
+// Bedtime 23:00, an 8-hour sleep, a 30 mg sleep threshold, and a 400 mg daily guideline (feature 006).
+const mockSettings = {
+  bedtime: { hour: 23, minute: 0 },
+  sleepMinutes: 480,
+  sleepThresholdMg: 30,
+  dailyLimitMg: 400,
+  volumeUnit: null,
+};
+
 jest.mock('@/data/StorageProvider', () => ({
   useDrinks: () => mockDrinks,
   useUserPresets: () => ({ list: jest.fn(), add: jest.fn(), update: jest.fn(), softDelete: jest.fn(), restore: jest.fn() }),
   useHiddenPresets: () => ({ list: jest.fn(), hide: jest.fn(), show: jest.fn() }),
   useDataVersion: () => 0,
+  useSettings: () => ({
+    settings: mockSettings,
+    set: jest.fn(),
+    confirmSleep: jest.fn(),
+    clearBedtime: jest.fn(),
+  }),
+}));
+
+jest.mock('@/components/useNow', () => ({
+  useNow: () => Date.now(),
 }));
 
 jest.mock('@/components/UndoBar', () => ({
@@ -229,3 +248,53 @@ describe('Edit drink: delete and undo', () => {
     expect(mockDrinks.restore).toHaveBeenCalledWith('d1');
   });
 });
+
+describe('Edit drink: intake warnings (feature 006 acceptance criterion 7)', () => {
+  // The edited drink (d1, 200 mg) is in the list, as the repository returns it. The other drink
+  // is 250 mg today. Editing d1 to 100 mg makes the total 350 mg, under the 400 mg guideline. If
+  // the saved 200 mg were counted too, the total would be 550 mg and warn.
+  const others = [entry({ caffeineMg: 200 }), entry({ id: 'd2', name: 'Espresso', caffeineMg: 250, takenAt: NOW - 2 * HOUR, presetId: null, servingLabel: null })];
+
+  it('uses the edited 100 mg, not the saved 200 mg, so the daily warning does not show', async () => {
+    mockDrinks.listInRange.mockResolvedValue(others);
+    await renderScreen();
+
+    await type('Caffeine (mg)', '100');
+
+    expect(screen.queryByText('Above your daily guideline.')).toBeNull();
+
+    await act(async () => {
+      fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+    });
+
+    expect(mockDrinks.update).toHaveBeenCalledTimes(1);
+    expect(mockDrinks.update).toHaveBeenCalledWith('d1', expect.objectContaining({ caffeineMg: 100 }));
+    expect(mockDrinks.add).not.toHaveBeenCalled();
+  });
+
+  it('warns with the replaced total when the edit goes over the guideline', async () => {
+    mockDrinks.listInRange.mockResolvedValue(others);
+    await renderScreen();
+
+    await type('Caffeine (mg)', '300');
+
+    // 250 mg + 300 mg. The saved 200 mg is replaced, so it isn't 800 or 650.
+    expect(
+      screen.getByText("This drink would bring today's total to 550 mg, above your 400 mg daily guideline."),
+    ).toBeTruthy();
+  });
+
+  it('shows no warning while the amount is invalid', async () => {
+    mockDrinks.listInRange.mockResolvedValue(others);
+    await renderScreen();
+
+    await type('Caffeine (mg)', '300');
+    expect(screen.getByText('Above your daily guideline.')).toBeTruthy();
+
+    await type('Caffeine (mg)', '');
+
+    expect(screen.queryByText('Above your daily guideline.')).toBeNull();
+    expect(screen.queryByText('May affect your sleep.')).toBeNull();
+  });
+});
+

@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { CaffeineAmountInput, type CaffeineAmount } from '@/components/CaffeineAmountInput';
+import { IntakeWarnings, useIntakeWarnings } from '@/components/IntakeWarnings';
 import { LargeAmountCheck } from '@/components/LargeAmountCheck';
 import type { NewDrink } from '@/data/types';
 import { useVolumeUnit } from '@/data/useVolumeUnit';
@@ -39,6 +40,8 @@ export interface DrinkFormProps {
   showSaveToMyDrinks: boolean;
   /** Saves the drink. The screen navigates away when this resolves. A rejection shows an error. */
   onSubmit(drink: NewDrink, saveToMyDrinks: boolean): Promise<void>;
+  /** When editing: the saved drink's ID. Its saved amount isn't counted in the warnings (feature 006 W1). */
+  replacingId?: string;
 }
 
 /** The name's error in words, or null. An empty name shows its error only after it was touched. */
@@ -68,7 +71,7 @@ function totalOf(amount: CaffeineAmount): number {
   return amount.mode === 'total' ? amount.caffeineMg : totalMg(amount.volumeMl, amount.mgPer100ml);
 }
 
-export function DrinkForm({ mode, initial, showSaveToMyDrinks, onSubmit }: DrinkFormProps) {
+export function DrinkForm({ mode, initial, showSaveToMyDrinks, onSubmit, replacingId }: DrinkFormProps) {
   const { colors, spacing } = useTheme();
   const unit = useVolumeUnit();
   // Read once, when the form mounts. Date.now() isn't called during render (React Compiler rule).
@@ -97,6 +100,11 @@ export function DrinkForm({ mode, initial, showSaveToMyDrinks, onSubmit }: Drink
   const valid = nameOk && amount !== null && timeError === null;
   const actionDisabled = !valid || submitting;
   const large = amount !== null && needsLargeAmountCheck(totalOf(amount));
+
+  // The warnings use only a valid amount and time (feature 006 behavior 1). The name isn't needed.
+  const candidate =
+    amount !== null && timeError === null ? { caffeineMg: totalOf(amount), takenAt } : null;
+  const warnings = useIntakeWarnings(candidate, replacingId);
 
   /** Any edit cancels a pending large-amount check, because the amount or time may have changed. */
   function edited() {
@@ -220,6 +228,8 @@ export function DrinkForm({ mode, initial, showSaveToMyDrinks, onSubmit }: Drink
           {"Couldn't save this drink. Try again."}
         </Text>
       ) : null}
+
+      <IntakeWarnings warnings={warnings} />
 
       {checking && amount !== null ? (
         <LargeAmountCheck

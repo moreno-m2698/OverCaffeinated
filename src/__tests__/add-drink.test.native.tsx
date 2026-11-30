@@ -6,6 +6,7 @@ import { createElement as mockCreateElement } from 'react';
 import { TextInput as mockTextInput } from 'react-native';
 
 import AddDrink from '@/app/add';
+import type { DrinkEntry } from '@/data/types';
 import type { UserPreset } from '@/domain/presets/types';
 
 const NOW = Date.UTC(2026, 10, 28, 15, 0, 0);
@@ -45,11 +46,30 @@ const mockHiddenPresets = {
   show: jest.fn(),
 };
 
+// Bedtime 23:00, an 8-hour sleep, a 30 mg sleep threshold, and a 400 mg daily guideline (feature 006).
+const mockSettings = {
+  bedtime: { hour: 23, minute: 0 },
+  sleepMinutes: 480,
+  sleepThresholdMg: 30,
+  dailyLimitMg: 400,
+  volumeUnit: null,
+};
+
 jest.mock('@/data/StorageProvider', () => ({
   useDrinks: () => mockDrinks,
   useUserPresets: () => mockUserPresets,
   useHiddenPresets: () => mockHiddenPresets,
   useDataVersion: () => 0,
+  useSettings: () => ({
+    settings: mockSettings,
+    set: jest.fn(),
+    confirmSleep: jest.fn(),
+    clearBedtime: jest.fn(),
+  }),
+}));
+
+jest.mock('@/components/useNow', () => ({
+  useNow: () => Date.now(),
 }));
 
 jest.mock('@/data/useVolumeUnit', () => ({
@@ -88,6 +108,7 @@ beforeEach(() => {
   mockUserPresets.list.mockResolvedValue([]);
   mockUserPresets.add.mockResolvedValue({ id: 'u-new' });
   mockHiddenPresets.list.mockResolvedValue([]);
+  mockDrinks.listInRange.mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -268,3 +289,48 @@ describe('Add drink: presets', () => {
     expect(screen.queryByRole('button', { name: /Decaf coffee/ })).toBeNull();
   });
 });
+
+describe('Add drink: intake warnings (feature 006 acceptance criterion 8)', () => {
+  it('shows both warnings, and one press of Log drink saves the drink unchanged, with no dialog', async () => {
+    // 360 mg earlier today: 407 mg with this drink is over the 400 mg guideline, and the drink
+    // in the morning still leaves more than the 30 mg sleep threshold at bedtime.
+    mockDrinks.listInRange.mockResolvedValue([
+      {
+        id: 'd-earlier',
+        name: 'Earlier coffee',
+        caffeineMg: 360,
+        takenAt: NOW - 60 * 60 * 1000,
+        presetId: null,
+        servingLabel: null,
+        volumeMl: null,
+        mgPer100ml: null,
+        createdAt: NOW,
+        updatedAt: NOW,
+        deletedAt: null,
+      } satisfies DrinkEntry,
+    ]);
+    await renderScreen();
+
+    await press('Custom drink');
+    await type('Name', 'Late tea');
+    await type('Caffeine (mg)', '47');
+
+    expect(screen.getByText('May affect your sleep.')).toBeTruthy();
+    expect(screen.getByText('Above your daily guideline.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Log drink' })).toBeEnabled();
+
+    await press('Log drink');
+
+    expect(mockDrinks.add).toHaveBeenCalledTimes(1);
+    expect(mockDrinks.add).toHaveBeenCalledWith({
+      name: 'Late tea',
+      takenAt: NOW,
+      presetId: null,
+      servingLabel: null,
+      caffeineMg: 47,
+    });
+    expect(screen.queryByText(/Are you sure\?/)).toBeNull();
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+  });
+});
+
