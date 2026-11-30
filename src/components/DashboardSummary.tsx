@@ -41,17 +41,11 @@ export function DashboardSummary({ summary, settings, now }: DashboardSummaryPro
   const nowText =
     summary.now.mg < 1 ? 'Less than 1 mg in your system' : `About ${formatMg(summary.now.mg)} in your system`;
 
-  // Behavior 3. Going past the guideline keeps counting (no cap). The words say "above it" as well
-  // as the warning color and icon. When the rounded total equals the limit, "just above" follows
-  // the unrounded comparison, as rule C5 does for the threshold.
+  // Behavior 3. Going past the guideline keeps counting (no cap), and then uses the warning color
+  // and icon. The user chose to keep the spec's wording, with no "above it" (2026-11-29).
   const limitText = formatNumber(roundMg(today.limitMg));
   const totalRounded = roundMg(today.totalMg);
-  const totalSuffix = !today.above
-    ? ''
-    : totalRounded === roundMg(today.limitMg)
-      ? ', just above it'
-      : ', above it';
-  const totalText = `Today: ${formatNumber(totalRounded)} of ${limitText} mg daily guideline${totalSuffix}.`;
+  const totalText = `Today: ${formatNumber(totalRounded)} of ${limitText} mg daily guideline.`;
 
   return (
     <View style={[styles.block, { gap: spacing(3) }]}>

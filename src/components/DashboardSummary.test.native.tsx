@@ -213,16 +213,17 @@ describe('DashboardSummary', () => {
     it('goes past the guideline without capping, with the warning color and the icon', async () => {
       await renderSummary(summaryWith({ sleep: null, totalMg: 450, limitMg: 400 }));
 
-      const text = 'Today: 450 of 400 mg daily guideline, above it.';
+      const text = 'Today: 450 of 400 mg daily guideline.';
       expect(screen.getByText(text)).toBeTruthy();
       expect([lightColors.warning, darkColors.warning]).toContain(colorOf(text));
       expect(warningIcons()).toHaveLength(1);
     });
 
-    it('says just above when the rounded total equals the guideline but is over it', async () => {
+    it('warns with the color and icon when the rounded total equals the guideline but is over it', async () => {
       await renderSummary(summaryWith({ sleep: null, totalMg: 400.3, limitMg: 400 }));
 
-      expect(screen.getByText('Today: 400 of 400 mg daily guideline, just above it.')).toBeTruthy();
+      expect(screen.getByText('Today: 400 of 400 mg daily guideline.')).toBeTruthy();
+      expect(warningIcons()).toHaveLength(1);
     });
   });
 
