@@ -22,7 +22,10 @@ export interface DashboardSummary {
     window: TimeRange;
     /** True after bedtime, before the inferred wake time. */
     inWindow: boolean;
-    /** Unrounded: the amount at bedtime, or the peak from now to the window's end when inWindow. */
+    /**
+     * Unrounded: the peak from max(window.start, now) to the window's end (006 W5, which revised
+     * 005's amount at bedtime). With a 0-minute sleep, the amount at bedtime.
+     */
     mg: number;
     /** Bedtime (window.start), or the window's end (the wake time) when inWindow. */
     at: EpochMs;

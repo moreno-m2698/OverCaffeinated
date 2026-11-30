@@ -1,6 +1,6 @@
 # 006 Intake warnings: plan
 
-**Status:** Draft, awaiting user approval · **Spec:** [spec.md](spec.md) · **Research:** [research.md](research.md)
+**Status:** Approved by the user (2026-11-30) · **Spec:** [spec.md](spec.md) (approved 2026-11-30) · **Research:** [research.md](research.md)
 
 ## Approach
 

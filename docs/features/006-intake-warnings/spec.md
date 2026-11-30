@@ -1,6 +1,6 @@
 # 006 Intake warnings: spec
 
-**Status:** Draft, awaiting user review · **Branch:** `feature/006-intake-warnings` · **Builds on:** [002](../002-caffeine-model/spec.md), [003c](../003-drink-logging/c-logging-screens/spec.md), [004](../004-settings/spec.md), [005](../005-dashboard/spec.md) · **Research:** [research.md](research.md)
+**Status:** Approved by the user (2026-11-30) · **Branch:** `feature/006-intake-warnings` · **Builds on:** [002](../002-caffeine-model/spec.md), [003c](../003-drink-logging/c-logging-screens/spec.md), [004](../004-settings/spec.md), [005](../005-dashboard/spec.md) · **Research:** [research.md](research.md)
 
 ## Summary
 
