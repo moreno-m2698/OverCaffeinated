@@ -30,6 +30,7 @@ const BASE_SETTINGS: SettingsValues = {
   sleepThresholdMg: 30,
   dailyLimitMg: 400,
   volumeUnit: null,
+  profile: 'average',
 };
 
 // The fake store behaves like the provider's: a save notifies the subscribed screens, so they render

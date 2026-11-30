@@ -62,6 +62,7 @@ describe('settings repository', () => {
       sleepThresholdMg: [5, 40, 150],
       dailyLimitMg: [50, 400, 1000],
       volumeUnit: ['ml', 'floz', null],
+      profile: ['faster', 'average', 'slower'],
     };
     for (const [key, values] of Object.entries(cases) as [InstantSettingKey, unknown[]][]) {
       for (const value of values) {
@@ -91,6 +92,9 @@ describe('settings repository', () => {
     await expect(repo.set('dailyLimitMg', 1010)).rejects.toThrow();
     await expect(repo.set('dailyLimitMg', 60)).rejects.toThrow();
     await expect(setUnchecked('volumeUnit', 'cups')).rejects.toThrow('volumeUnit');
+    await expect(repo.set('profile', 'fast' as Settings['profile'])).rejects.toThrow('profile');
+    await expect(repo.set('profile', 'toString' as Settings['profile'])).rejects.toThrow('profile');
+    await expect(repo.set('profile', null as unknown as Settings['profile'])).rejects.toThrow('profile');
     await expect(setUnchecked('unknownKey', 1)).rejects.toThrow('unknownKey');
     expect(await readRows(db, 'settings')).toEqual([]);
     expect(await repo.get()).toEqual(DEFAULT_SETTINGS);
@@ -178,6 +182,27 @@ describe('settings repository', () => {
 
     expect(await repo.get()).toEqual(DEFAULT_SETTINGS);
     expect(console.warn).toHaveBeenCalledTimes(5);
+    expect(await readRows(db, 'settings')).toEqual(before);
+  });
+
+  it('007 M6 (G1, G2): a stored profile survives reopening the repository', async () => {
+    await repo.set('profile', 'slower');
+    expect(await readRows(db, 'settings')).toEqual([
+      { key: 'profile', value: '"slower"', updated_at: BASE },
+    ]);
+
+    // A new repository over the same database stands in for reopening the app.
+    const reopened = createSettingsRepository(makeDeps(db));
+    expect((await reopened.get()).profile).toBe('slower');
+    expect(console.warn).not.toHaveBeenCalled();
+  });
+
+  it('007 M6 (G2): an invalid stored profile falls back to average with a warning, and the row is kept', async () => {
+    await insertRaw('profile', '"fast"');
+    const before = await readRows(db, 'settings');
+
+    expect((await repo.get()).profile).toBe('average');
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('profile'));
     expect(await readRows(db, 'settings')).toEqual(before);
   });
 

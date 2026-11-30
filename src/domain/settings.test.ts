@@ -47,6 +47,7 @@ describe('G2: defaults (D1, D3, D5)', () => {
       sleepThresholdMg: DEFAULT_SLEEP_THRESHOLD_MG,
       dailyLimitMg: DEFAULT_DAILY_LIMIT_MG,
       volumeUnit: null,
+      profile: 'average',
     });
   });
 
@@ -137,8 +138,19 @@ describe('G2: isValidSetting rejects invalid values', () => {
   });
 
   it('G2: unknown keys are never valid', () => {
-    expect(isValidSetting('profile' as keyof Settings, 'average')).toBe(false);
     expect(isValidSetting('notASetting' as keyof Settings, 1)).toBe(false);
+  });
+
+  it('007 M6: profile accepts each of faster, average, and slower', () => {
+    expect(isValidSetting('profile', 'faster')).toBe(true);
+    expect(isValidSetting('profile', 'average')).toBe(true);
+    expect(isValidSetting('profile', 'slower')).toBe(true);
+  });
+
+  it('007 M6: profile rejects other strings, other types, and inherited property names', () => {
+    for (const profile of ['fast', 'Average', '', 'average ', 3, 0, null, undefined, {}, ['average'], 'toString', 'constructor', '__proto__', 'hasOwnProperty']) {
+      expect(isValidSetting('profile', profile)).toBe(false);
+    }
   });
 });
 
@@ -160,11 +172,35 @@ describe('G2: settingsFromStored', () => {
       sleepThresholdMg: 3,
       dailyLimitMg: 'lots',
       volumeUnit: 'oz',
+      profile: 'fast',
     });
     expect(settings).toEqual(DEFAULT_SETTINGS);
     const logged = warn.mock.calls.map((call) => String(call[0]));
-    for (const key of ['sleepMinutes', 'sleepThresholdMg', 'dailyLimitMg', 'volumeUnit']) {
+    for (const key of ['sleepMinutes', 'sleepThresholdMg', 'dailyLimitMg', 'volumeUnit', 'profile']) {
       expect(logged.some((message) => message.includes(key))).toBe(true);
+    }
+  });
+
+  it('007 M6: a missing profile is average, quietly', () => {
+    expect(settingsFromStored({}).profile).toBe('average');
+    expect(settingsFromStored({ bedtime: null }).profile).toBe('average');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('007 M6: a stored profile is kept', () => {
+    expect(settingsFromStored({ profile: 'faster' }).profile).toBe('faster');
+    expect(settingsFromStored({ profile: 'slower' }).profile).toBe('slower');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('007 M6 and G2: an invalid profile falls back to average, logs the key, and does not change other keys', () => {
+    for (const profile of ['fast', 3, null, 'toString']) {
+      warn.mockClear();
+      const settings = settingsFromStored({ profile, dailyLimitMg: 500 });
+      expect(settings.profile).toBe('average');
+      expect(settings.dailyLimitMg).toBe(500);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0][0])).toContain('profile');
     }
   });
 
@@ -181,6 +217,7 @@ describe('G2: settingsFromStored', () => {
       sleepThresholdMg: 150,
       dailyLimitMg: 1000,
       volumeUnit: 'floz',
+      profile: 'slower',
     };
     expect(settingsFromStored({ ...stored })).toEqual(stored);
     expect(warn).not.toHaveBeenCalled();
@@ -192,7 +229,7 @@ describe('G2: settingsFromStored', () => {
   });
 
   it('G2: ignores keys that are not settings', () => {
-    const stored: Record<string, unknown> = { profile: 'slower', extra: 1 };
+    const stored: Record<string, unknown> = { notASetting: 'slower', extra: 1 };
     const settings = settingsFromStored(stored);
     expect(settings).toEqual(DEFAULT_SETTINGS);
     expect(Object.keys(settings).sort()).toEqual(Object.keys(DEFAULT_SETTINGS).sort());

@@ -18,6 +18,7 @@ const SETTING_KEYS: readonly (keyof Settings)[] = [
   'sleepThresholdMg',
   'dailyLimitMg',
   'volumeUnit',
+  'profile',
 ];
 
 function isSettingKey(key: string): key is keyof Settings {

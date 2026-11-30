@@ -36,6 +36,7 @@ const settingsWith = (overrides: Partial<Settings> = {}): Settings => ({
   sleepThresholdMg: 30,
   dailyLimitMg: 400,
   volumeUnit: null,
+  profile: 'average',
   ...overrides,
 });
 
