@@ -79,7 +79,13 @@ function axisMax(highestMg: number, thresholdMg: number): number {
   return Math.ceil(Number((raw / AXIS_STEP_MG).toFixed(9))) * AXIS_STEP_MG;
 }
 
-function sleepSummary(
+/**
+ * The sleep estimate for `now` (rule W5, which revised 005's amount at bedtime). It's the peak from
+ * the later of the window's start and `now` to the window's end. Before the window, that's the peak
+ * over the whole window; inside it, the peak for the rest of the window. A 0-minute sleep has an
+ * empty window, so the estimate is the amount at bedtime. Exported for the intake warnings (006 W1).
+ */
+export function sleepEstimate(
   drinks: readonly DashboardDrink[],
   now: EpochMs,
   settings: Settings,
@@ -91,11 +97,16 @@ function sleepSummary(
   }
   const window = sleepWindowFor(now, bedtime, sleepMinutes);
   const inWindow = window.start <= now && now < window.end;
-  // C3: inside the window, the value is the peak from now to the wake time. Before it, the value is
-  // the amount at bedtime.
-  const mg = inWindow
-    ? peakIn(dosesBetween(drinks, now - LOOKBACK_MS, window.end), { start: now, end: window.end }, params).mg
-    : amountAt(dosesBetween(drinks, window.start - LOOKBACK_MS, window.start), window.start, params);
+  // W5: the check starts at the later of the window's start and now, and uses the drinks from the
+  // lookback before that start, up to the window's end.
+  const checkStart = Math.max(window.start, now);
+  let mg: number;
+  if (window.start === window.end) {
+    // A 0-minute sleep has an empty window, so there's no peak to find: use the amount at bedtime.
+    mg = amountAt(dosesBetween(drinks, window.start - LOOKBACK_MS, window.start), window.start, params);
+  } else {
+    mg = peakIn(dosesBetween(drinks, checkStart - LOOKBACK_MS, window.end), { start: checkStart, end: window.end }, params).mg;
+  }
   return {
     window,
     inWindow,
@@ -132,7 +143,7 @@ export function summarize(
 
   return {
     now: { at: now, mg: nowMg, zone: zoneFor(nowMg) },
-    sleep: sleepSummary(drinks, now, settings, params),
+    sleep: sleepEstimate(drinks, now, settings, params),
     today: { totalMg, limitMg: settings.dailyLimitMg, above: totalMg > settings.dailyLimitMg },
     chart: {
       range,
@@ -200,7 +211,16 @@ export function describeForScreenReader(summary: DashboardSummary, formatTime: (
       const amount = sleep.mg < 1 ? 'less than 1 milligram' : `up to ${roundMg(sleep.mg)} milligrams`;
       sentences.push(`Until you wake, ${formatTime(sleep.at)}, ${amount}, ${comparison} ${threshold}.`);
     } else {
-      sentences.push(`At bedtime, ${formatTime(sleep.at)}, ${aboutPhrase(sleep.mg)}, ${comparison} ${threshold}.`);
+      // Before the window, the sentence gives the whole window and the peak in it (rule W5, 006
+      // behavior 8). A 0-minute sleep has an empty window, so it gives the amount at bedtime.
+      if (sleep.window.start === sleep.window.end) {
+        sentences.push(`At bedtime, ${formatTime(sleep.at)}, ${aboutPhrase(sleep.mg)}, ${comparison} ${threshold}.`);
+      } else {
+      const amount = sleep.mg < 1 ? 'less than 1 milligram' : `up to ${roundMg(sleep.mg)} milligrams`;
+      sentences.push(
+        `While you sleep, ${formatTime(sleep.window.start)} to ${formatTime(sleep.window.end)}, ${amount}, ${comparison} ${threshold}.`,
+      );
+      }
     }
   }
 

@@ -21,7 +21,7 @@ The daily guideline warning was added during clarification. The revision on 2026
 
    > **May affect your sleep.** With this drink, you'd have up to 48 mg in your system while you sleep (11:00 PM–7:00 AM), above your 30 mg sleep threshold. Caffeine during sleep can shorten it and make it lighter. This is an estimate.
 
-   During the sleep window, "while you sleep (11:00 PM–7:00 AM)" becomes "until you wake (7:00 AM)". The text links to "About the estimates". Amounts follow [005 C5](../005-dashboard/spec.md#rules): whole mg, and "just above" when the rounded amount equals the threshold.
+   During the sleep window, "while you sleep (11:00 PM–7:00 AM)" becomes "until you wake (7:00 AM)". With a 0-minute sleep duration (an empty window), it becomes "at bedtime (11:00 PM)". The text links to "About the estimates". Amounts follow [005 C5](../005-dashboard/spec.md#rules): whole mg, and "just above" when the rounded amount equals the threshold.
 3. **Daily warning.** When the drink would bring that day's total past the daily guideline (rule W2), the screen shows:
 
    > **Above your daily guideline.** This drink would bring today's total to 455 mg, above your 400 mg daily guideline.

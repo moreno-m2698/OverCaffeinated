@@ -9,6 +9,7 @@ import {
   type DashboardSummary,
   describeForScreenReader,
   roundMg,
+  sleepEstimate,
   summarize,
   thresholdComparison,
 } from '@/domain/dashboard';
@@ -163,16 +164,19 @@ describe('C3: sampling and "now"', () => {
 });
 
 describe('Behavior 2: sleep line', () => {
-  it('AC4: before bedtime, the value is the amount at bedtime', () => {
+  it('AC4: before bedtime, the value is the peak over the whole sleep window (W5)', () => {
     const now = local(2026, 6, 15, 14);
     const drinks = [drink(200, local(2026, 6, 15, 13))];
+    const doses = drinks.map((d) => ({ mg: d.caffeineMg, takenAt: d.takenAt }));
     const summary = summarize(drinks, now, settingsWith(), PARAMS);
     const bedtime = local(2026, 6, 15, 23);
+    const wake = local(2026, 6, 16, 7);
     expect(summary.sleep).not.toBeNull();
     expect(summary.sleep!.inWindow).toBe(false);
-    expect(summary.sleep!.window).toEqual({ start: bedtime, end: local(2026, 6, 16, 7) });
+    expect(summary.sleep!.window).toEqual({ start: bedtime, end: wake });
     expect(summary.sleep!.at).toBe(bedtime);
-    expect(summary.sleep!.mg).toBeCloseTo(amountAt(drinks.map((d) => ({ mg: d.caffeineMg, takenAt: d.takenAt })), bedtime, PARAMS), 10);
+    expect(summary.sleep!.mg).toBeCloseTo(peakIn(doses, { start: bedtime, end: wake }, PARAMS).mg, 10);
+    expect(summary.sleep!.mg).toBeGreaterThanOrEqual(amountAt(doses, bedtime, PARAMS));
     expect(summary.sleep!.thresholdMg).toBe(30);
     expect(summary.sleep!.above).toBe(summary.sleep!.mg > 30);
   });
@@ -197,6 +201,40 @@ describe('Behavior 2: sleep line', () => {
     const summary = summarize(drinks, now, settingsWith(), PARAMS);
     expect(summary.sleep!.inWindow).toBe(true);
     expect(summary.sleep!.mg).toBeCloseTo(amountAt(doses, now, PARAMS), 10);
+  });
+
+  it('W5: a 47 mg drink at 22:45 peaks at about 42 mg in the window, while 33 mg at 23:00', () => {
+    const now = local(2026, 6, 15, 20);
+    const drinks = [drink(47, local(2026, 6, 15, 22, 45))];
+    const doses = drinks.map((d) => ({ mg: d.caffeineMg, takenAt: d.takenAt }));
+    const sleep = sleepEstimate(drinks, now, settingsWith(), PARAMS);
+    expect(Math.round(sleep!.mg)).toBe(42);
+    expect(Math.round(amountAt(doses, local(2026, 6, 15, 23), PARAMS))).toBe(33);
+    expect(sleep!.mg).toBeCloseTo(peakIn(doses, { start: local(2026, 6, 15, 23), end: local(2026, 6, 16, 7) }, PARAMS).mg, 10);
+  });
+
+  it('W5: a 95 mg drink at 14:00 gives about 28 mg for the night, and at 15:00 about 32 mg', () => {
+    const now = local(2026, 6, 15, 12);
+    const at14 = sleepEstimate([drink(95, local(2026, 6, 15, 14))], now, settingsWith(), PARAMS);
+    const at15 = sleepEstimate([drink(95, local(2026, 6, 15, 15))], now, settingsWith(), PARAMS);
+    expect(Math.round(at14!.mg)).toBe(28);
+    expect(Math.round(at15!.mg)).toBe(32);
+  });
+
+  it('W5: with a 0-minute sleep, the estimate is the amount at bedtime', () => {
+    const now = local(2026, 6, 15, 12);
+    const drinks = [drink(95, local(2026, 6, 15, 14))];
+    const doses = drinks.map((d) => ({ mg: d.caffeineMg, takenAt: d.takenAt }));
+    const sleep = sleepEstimate(drinks, now, settingsWith({ sleepMinutes: 0 }), PARAMS);
+    expect(sleep!.mg).toBeCloseTo(amountAt(doses, local(2026, 6, 15, 23), PARAMS), 10);
+  });
+
+  it('W5: with a 0-minute sleep, the text alternative says "At bedtime", not an empty window', () => {
+    const now = local(2026, 6, 15, 12);
+    const summary = summarize([drink(95, local(2026, 6, 15, 14))], now, settingsWith({ sleepMinutes: 0 }), PARAMS);
+    const text = describeForScreenReader(summary, (at) => `T${at}`);
+    expect(text).toContain(`At bedtime, T${local(2026, 6, 15, 23)}, about 28 milligrams`);
+    expect(text).not.toContain('While you sleep');
   });
 
   it('AC4: with no bedtime, sleep is null', () => {
@@ -325,7 +363,7 @@ function baseSummary(overrides: Partial<DashboardSummary> = {}): DashboardSummar
 describe('behavior 6: describeForScreenReader', () => {
   it('behavior 6: reads the chart text alternative in the spec order and wording', () => {
     expect(describeForScreenReader(baseSummary(), formatTime)).toBe(
-      'Caffeine chart. Now about 120 milligrams, typical alertness range. Peak today 160 milligrams at 10:45 AM. At bedtime, 11:00 PM, about 25 milligrams, below your 30 milligram sleep threshold. Today 205 of your 400 milligram daily guideline.',
+      'Caffeine chart. Now about 120 milligrams, typical alertness range. Peak today 160 milligrams at 10:45 AM. While you sleep, 11:00 PM to 7:00 AM, up to 25 milligrams, below your 30 milligram sleep threshold. Today 205 of your 400 milligram daily guideline.',
     );
   });
 
@@ -356,7 +394,7 @@ describe('behavior 6: describeForScreenReader', () => {
       sleep: { window: { start: BEDTIME_TIME, end: WAKE_TIME }, inWindow: false, mg: 29.96, at: BEDTIME_TIME, thresholdMg: 30, above: false },
     });
     expect(describeForScreenReader(summary, formatTime)).toContain(
-      'At bedtime, 11:00 PM, about 30 milligrams, just below your 30 milligram sleep threshold.',
+      'While you sleep, 11:00 PM to 7:00 AM, up to 30 milligrams, just below your 30 milligram sleep threshold.',
     );
   });
 
@@ -365,7 +403,16 @@ describe('behavior 6: describeForScreenReader', () => {
       sleep: { window: { start: BEDTIME_TIME, end: WAKE_TIME }, inWindow: false, mg: 30.2, at: BEDTIME_TIME, thresholdMg: 30, above: true },
     });
     expect(describeForScreenReader(summary, formatTime)).toContain(
-      'At bedtime, 11:00 PM, about 30 milligrams, just above your 30 milligram sleep threshold.',
+      'While you sleep, 11:00 PM to 7:00 AM, up to 30 milligrams, just above your 30 milligram sleep threshold.',
+    );
+  });
+
+  it('W5: before the window, an amount under 1 mg reads "less than 1 milligram"', () => {
+    const summary = baseSummary({
+      sleep: { window: { start: BEDTIME_TIME, end: WAKE_TIME }, inWindow: false, mg: 0.4, at: BEDTIME_TIME, thresholdMg: 30, above: false },
+    });
+    expect(describeForScreenReader(summary, formatTime)).toContain(
+      'While you sleep, 11:00 PM to 7:00 AM, less than 1 milligram, below your 30 milligram sleep threshold.',
     );
   });
 
