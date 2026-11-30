@@ -9,16 +9,13 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { WarningIcon } from '@/components/WarningIcon';
 import { useNow } from '@/components/useNow';
 import { useDataVersion, useDrinks, useSettings } from '@/data/StorageProvider';
-import { DEFAULT_PROFILE, paramsFor } from '@/domain/caffeine/profiles';
+import { paramsFor } from '@/domain/caffeine/profiles';
 import { formatMoment } from '@/domain/time/clock';
 import type { EpochMs } from '@/domain/types';
 import { warningQueryRange, warningsFor, warningText } from '@/domain/warnings';
 import type { IntakeWarning, WarningDrink } from '@/domain/warnings.types';
 import { announce } from '@/platform/announce';
 import { useTheme } from '@/theme/useTheme';
-
-/** The model parameters for every check on these screens (W6, until feature 007). */
-const PARAMS = paramsFor(DEFAULT_PROFILE);
 
 /** How long the screen waits after the last change before it announces, in ms (behavior 9). */
 export const ANNOUNCE_DELAY_MS = 1000;
@@ -73,7 +70,10 @@ export function useIntakeWarnings(candidate: IntakeCandidate | null, replacingId
   if (candidate === null || loaded === null || loaded.start !== start || loaded.end !== end) {
     return [];
   }
-  return warningsFor({ now, settings, drinks: loaded.rows, candidate, replacingId, params: PARAMS });
+  // The model parameters for these checks come from the user's sensitivity profile (rule W6, feature
+  // 007 PD4), so a change in Settings updates the warnings on the next render.
+  const params = paramsFor(settings.profile);
+  return warningsFor({ now, settings, drinks: loaded.rows, candidate, replacingId, params });
 }
 
 export interface IntakeWarningsProps {

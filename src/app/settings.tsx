@@ -6,15 +6,23 @@ import { useRouter } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { ChoiceGroup } from '@/components/ChoiceGroup';
+import { ChoiceGroup, type ChoiceOption } from '@/components/ChoiceGroup';
 import { SAVE_FAILED_MESSAGE, SleepSchedule } from '@/components/SleepSchedule';
 import { Stepper } from '@/components/Stepper';
 import { useSettings } from '@/data/StorageProvider';
+import { PROFILES } from '@/domain/caffeine/profiles';
 import { DEFAULT_SETTINGS, SETTING_LIMITS } from '@/domain/settings';
-import type { InstantSettingKey, Settings as SettingsValues } from '@/domain/types';
+import type { InstantSettingKey, ProfileId, Settings as SettingsValues } from '@/domain/types';
 import { useTheme } from '@/theme/useTheme';
 
 type LimitKey = 'sleepThresholdMg' | 'dailyLimitMg';
+
+// PD2: each label's half-life comes from PROFILES, so the numbers are never typed twice (rule M6).
+const PROFILE_OPTIONS: readonly ChoiceOption<ProfileId>[] = [
+  { value: 'faster', label: `Faster (about ${PROFILES.faster.halfLifeHours}-hour half-life)` },
+  { value: 'average', label: `Average (about ${PROFILES.average.halfLifeHours} hours)` },
+  { value: 'slower', label: `Slower (about ${PROFILES.slower.halfLifeHours} hours)` },
+];
 
 interface LimitSettingProps {
   label: string;
@@ -158,6 +166,42 @@ export default function Settings() {
           onReset={() => void save('dailyLimitMg', DEFAULT_SETTINGS.dailyLimitMg)}
           note="People who are pregnant, trying to conceive, or breastfeeding should talk to their health care provider about caffeine."
         />
+      </Section>
+
+      <Section title="How fast you clear caffeine">
+        <ChoiceGroup<ProfileId>
+          label="Clearance speed"
+          options={PROFILE_OPTIONS}
+          value={settings.profile}
+          onChange={(next) => void save('profile', next)}
+        />
+        {failed.profile === true ? (
+          <Text accessibilityLiveRegion="polite" style={[styles.warning, { color: colors.warning }]}>
+            {SAVE_FAILED_MESSAGE}
+          </Text>
+        ) : null}
+        <Text style={[styles.body, { color: colors.textMuted }]}>
+          Smoking tends to speed clearance, and some medications (including oral contraceptives)
+          and pregnancy slow it.
+        </Text>
+        <Text style={[styles.body, { color: colors.text }]}>
+          People who are pregnant, trying to conceive, or breastfeeding should talk to their health
+          care provider about caffeine.
+        </Text>
+        <Text style={[styles.body, { color: colors.textMuted }]}>
+          Changing this updates every estimate, including earlier ones, as if this had always been
+          your setting.
+        </Text>
+        <Text style={[styles.body, { color: colors.textMuted }]}>
+          See{' '}
+          <Text
+            accessibilityRole="link"
+            onPress={() => router.push('/about')}
+            style={[styles.link, { color: colors.accent }]}>
+            About the estimates
+          </Text>
+          .
+        </Text>
       </Section>
 
       <Section title="Units">

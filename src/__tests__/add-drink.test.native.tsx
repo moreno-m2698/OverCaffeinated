@@ -53,6 +53,7 @@ const mockSettings = {
   sleepThresholdMg: 30,
   dailyLimitMg: 400,
   volumeUnit: null,
+  profile: 'average',
 };
 
 jest.mock('@/data/StorageProvider', () => ({

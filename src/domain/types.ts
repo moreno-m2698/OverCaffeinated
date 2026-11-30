@@ -46,8 +46,7 @@ export interface EffectZone {
 }
 
 /**
- * The user's settings (feature 004). Defaults and limits are in src/domain/settings.ts.
- * The sensitivity profile isn't here yet: it's added by feature 007 (004 D9).
+ * The user's settings (features 004 and 007). Defaults and limits are in src/domain/settings.ts.
  */
 export interface Settings {
   /** null means not set (004 D1). Minutes are on a 5-minute step (002 T4). */
@@ -60,6 +59,8 @@ export interface Settings {
   dailyLimitMg: number;
   /** null means match the device (004 G4). */
   volumeUnit: VolumeUnit | null;
+  /** How fast the user clears caffeine (007). Every estimate uses `paramsFor(profile)`. */
+  profile: ProfileId;
 }
 
 /** Settings saved right away. Bedtime and sleep duration save only together, on confirm (004 D4). */

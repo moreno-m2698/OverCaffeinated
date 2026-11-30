@@ -14,7 +14,7 @@ import {
   EFFECT_ZONES,
 } from '@/domain/caffeine/thresholds';
 import { SETTING_LIMITS } from '@/domain/settings';
-import { ABOUT_SOURCES } from '@/domain/sources';
+import { ABOUT_SOURCES, SOURCES } from '@/domain/sources';
 
 // Computed the same way the page computes them, but independently, so the test checks the page
 // against the model rather than against itself.
@@ -41,6 +41,13 @@ function expectPageToShow(fragment: string) {
   expect(pageTexts().some((text) => text.includes(fragment))).toBe(true);
 }
 
+/** Fails unless one line on the page contains every fragment. */
+function expectOneLineToShow(...fragments: string[]) {
+  expect(
+    pageTexts().some((text) => fragments.every((fragment) => text.includes(fragment))),
+  ).toBe(true);
+}
+
 describe('About the estimates (/about, behaviors 8 and 9, criterion 11)', () => {
   beforeEach(() => {
     jest.restoreAllMocks();
@@ -59,9 +66,31 @@ describe('About the estimates (/about, behaviors 8 and 9, criterion 11)', () => 
     expectPageToShow(`about ${expectedPeakMinutes} minutes after a drink`);
   });
 
-  it('shows the average half-life from PROFILES', async () => {
+  it('shows each profile half-life from PROFILES with its source citation', async () => {
     await render(<About />);
-    expectPageToShow(`about ${PROFILES.average.halfLifeHours} hours`);
+    expectOneLineToShow(
+      `about ${PROFILES.faster.halfLifeHours} hours`,
+      SOURCES.parsonsNeims1978.citation,
+    );
+    expectOneLineToShow(
+      `about ${PROFILES.average.halfLifeHours} hours`,
+      SOURCES.lin2022.citation,
+      SOURCES.southward2018.citation,
+      SOURCES.thorn2012.citation,
+    );
+    expectOneLineToShow(
+      `about ${PROFILES.slower.halfLifeHours} hours`,
+      SOURCES.abernethyTodd1985.citation,
+    );
+  });
+
+  it('says the worked example is for the average profile', async () => {
+    await render(<About />);
+    expectOneLineToShow(
+      'for the average profile',
+      `about ${expectedPeakMinutes} minutes after a drink`,
+    );
+    expectOneLineToShow('for the average profile', `about ${expectedBedtimeMg} mg at bedtime`);
   });
 
   it('shows the sleep threshold default and the bedtime amount it is derived from', async () => {
@@ -114,13 +143,5 @@ describe('About the estimates (/about, behaviors 8 and 9, criterion 11)', () => 
     await render(<About />);
     fireEvent.press(screen.getByRole('link', { name: `${source.citation}: ${source.title}` }));
     expect(openURL).toHaveBeenCalledWith(source.url);
-  });
-
-  it('does not mention a sensitivity profile or a profile setting', async () => {
-    await render(<About />);
-    for (const text of pageTexts()) {
-      expect(text).not.toMatch(/profile/i);
-      expect(text).not.toMatch(/sensitiv/i);
-    }
   });
 });

@@ -42,6 +42,7 @@ const SETTINGS: Settings = {
   sleepThresholdMg: 30,
   dailyLimitMg: 400,
   volumeUnit: null,
+  profile: 'average',
 };
 
 /** A summary with an exact "now" amount and the given sleep and total values. */

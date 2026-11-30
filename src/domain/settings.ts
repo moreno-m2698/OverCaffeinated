@@ -1,3 +1,4 @@
+import { DEFAULT_PROFILE, PROFILES } from '@/domain/caffeine/profiles';
 import { DEFAULT_DAILY_LIMIT_MG, DEFAULT_SLEEP_THRESHOLD_MG } from '@/domain/caffeine/thresholds';
 import { isValidBedtime, isValidSleepMinutes, SLEEP_MINUTES } from '@/domain/time/sleep';
 import type { ClockTime, Settings } from '@/domain/types';
@@ -24,6 +25,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sleepThresholdMg: DEFAULT_SLEEP_THRESHOLD_MG,
   dailyLimitMg: DEFAULT_DAILY_LIMIT_MG,
   volumeUnit: null,
+  profile: DEFAULT_PROFILE,
 };
 
 // D3: a whole number from `min` to `max`, on the step counted from `min`.
@@ -53,6 +55,9 @@ export function isValidSetting<K extends keyof Settings>(key: K, value: unknown)
       return isValidStep(value, SETTING_LIMITS.dailyLimitMg);
     case 'volumeUnit':
       return value === null || value === 'ml' || value === 'floz';
+    case 'profile':
+      // 007 M6: only the keys of PROFILES are profiles. `in` would also accept 'toString' and the like.
+      return typeof value === 'string' && Object.prototype.hasOwnProperty.call(PROFILES, value);
     default:
       return false;
   }
@@ -82,6 +87,7 @@ export function settingsFromStored(stored: Partial<Record<keyof Settings, unknow
     sleepThresholdMg: settingFromStored('sleepThresholdMg', stored.sleepThresholdMg),
     dailyLimitMg: settingFromStored('dailyLimitMg', stored.dailyLimitMg),
     volumeUnit: settingFromStored('volumeUnit', stored.volumeUnit),
+    profile: settingFromStored('profile', stored.profile),
   };
 }
 

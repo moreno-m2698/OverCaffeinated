@@ -84,7 +84,7 @@ export default function About() {
       <View style={sectionStyle}>
         <Heading>How the model works</Heading>
         <Body>
-          {`When you log a drink, the app estimates how much caffeine enters your body. Caffeine is almost completely absorbed after you drink it (${SOURCES.blanchardSawers1983.citation}). The app uses a one-compartment model, the kind found to fit caffeine best (${SOURCES.seng2009.citation}). In this model, the amount in your body peaks about ${TIME_TO_PEAK_MINUTES} minutes after a drink.`}
+          {`When you log a drink, the app estimates how much caffeine enters your body. Caffeine is almost completely absorbed after you drink it (${SOURCES.blanchardSawers1983.citation}). The app uses a one-compartment model, the kind found to fit caffeine best (${SOURCES.seng2009.citation}). In this model, for the average profile, the amount in your body peaks about ${TIME_TO_PEAK_MINUTES} minutes after a drink.`}
         </Body>
         <Body>
           {`After the peak, the amount in your body halves every half-life. The app adds up the amounts from every drink you've logged to estimate the total.`}
@@ -102,14 +102,23 @@ export default function About() {
       <View style={sectionStyle}>
         <Heading>The half-life</Heading>
         <Body>
-          {`Every estimate assumes an average half-life of about ${PROFILES.average.halfLifeHours} hours. The half-life is the time it takes for the amount in your body to fall by half. The figure falls within the ranges reported by ${SOURCES.lin2022.citation}; ${SOURCES.southward2018.citation}; and ${SOURCES.thorn2012.citation}.`}
+          The estimates use the half-life for the profile you chose in Settings. The half-life is
+          the time it takes for the amount in your body to fall by half. The profiles are:
+        </Body>
+        <Body>
+          {`Faster: about ${PROFILES.faster.halfLifeHours} hours, the mean for smokers (${SOURCES.parsonsNeims1978.citation}).`}
+        </Body>
+        <Body>
+          {`Average (the default): about ${PROFILES.average.halfLifeHours} hours, within the ranges reported by ${SOURCES.lin2022.citation}; ${SOURCES.southward2018.citation}; and ${SOURCES.thorn2012.citation}.`}
+        </Body>
+        <Body>
+          {`Slower: about ${PROFILES.slower.halfLifeHours} hours, the mean for people taking oral contraceptives (${SOURCES.abernethyTodd1985.citation}).`}
         </Body>
         <Body>
           {`Real half-lives vary from person to person. Smoking tends to speed clearance (${SOURCES.parsonsNeims1978.citation}). Some medications slow it, including oral contraceptives (${SOURCES.abernethyTodd1985.citation}) and fluvoxamine (${SOURCES.culmMerdek2005.citation}). Pregnancy slows it too (${SOURCES.james2020.citation}).`}
         </Body>
         <Body>
-          The app uses the same average half-life for everyone, so your own amount can be higher
-          or lower than the estimate.
+          Your own amount can be higher or lower than the estimate, whichever profile you choose.
         </Body>
       </View>
 
@@ -120,7 +129,7 @@ export default function About() {
           your body at bedtime.
         </Body>
         <Body>
-          {`The default of ${formatMg(DEFAULT_SLEEP_THRESHOLD_MG)} comes from ${SOURCES.gardiner2023.citation}. Their meta-analysis found that a coffee with ${formatMg(GARDINER_COFFEE_MG)} of caffeine should be taken at least ${GARDINER_HOURS_BEFORE_BED} hours before bed. Under this model, that leaves about ${formatMg(MG_LEFT_AT_BEDTIME)} at bedtime, which is rounded down to ${formatMg(DEFAULT_SLEEP_THRESHOLD_MG)}.`}
+          {`The default of ${formatMg(DEFAULT_SLEEP_THRESHOLD_MG)} comes from ${SOURCES.gardiner2023.citation}. Their meta-analysis found that a coffee with ${formatMg(GARDINER_COFFEE_MG)} of caffeine should be taken at least ${GARDINER_HOURS_BEFORE_BED} hours before bed. Under this model, for the average profile, that leaves about ${formatMg(MG_LEFT_AT_BEDTIME)} at bedtime, which is rounded down to ${formatMg(DEFAULT_SLEEP_THRESHOLD_MG)}.`}
         </Body>
         <Body>This is an estimate, not a clinical limit.</Body>
       </View>
