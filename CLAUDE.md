@@ -47,7 +47,7 @@ Each feature gets its own branch and its own pull request (PR). Never commit fea
 1. **Clarify.** Ask questions until the requirements are unambiguous.
 2. **Branch.** Create `feature/<id>-<slug>` from an up-to-date `main`, using the same ID and slug as the feature's folder in `docs/features/`. A subfeature's branch is `feature/<id><letter>-<slug>`, for example `feature/001a-preset-picker`, and starts from its feature's branch instead of `main`. The spec, plan, and code for this feature are all committed on this branch.
 3. **Spec.** Write `spec.md` in the feature's folder, covering the whole feature: what it does, its acceptance criteria, and the contracts it needs. The spec covers the whole feature even if the plan splits it later.
-4. **Research.** Send a `researcher` subagent to gather what the plan needs: existing code, library and API documentation, constraints, and prior decisions.
+4. **Research.** Send a `researcher` subagent to gather what the plan needs: existing code, library and API documentation, constraints, and prior decisions. Write the findings to `research.md` in the feature's folder, not into the spec or plan, and link it from the spec's and plan's status lines.
 5. **Plan.** Write `plan.md` in the same folder from the spec and the research. The plan first decides whether the feature fits in one focused PR. If it doesn't, the plan splits the feature into subfeatures instead of tasks, as [Split features](#split-features) describes. Otherwise, split the work into tasks. Each task states:
    - its goal
    - the files and directories it owns
