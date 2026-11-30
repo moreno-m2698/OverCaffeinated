@@ -1,5 +1,6 @@
-// The Undo message (feature 003b behavior 9): a bar at the bottom of the screen with a message and
-// an "Undo" button. It stays for at least 5 seconds, and a new message replaces the old one.
+// The Undo message (feature 003b behavior 9, and feature 006 PD6): a bar at the bottom of the screen
+// with a message, an optional second line, and an "Undo" button. It stays for at least 5 seconds (10
+// seconds with a second line), and a new message replaces the old one.
 import {
   createContext,
   useCallback,
@@ -19,10 +20,20 @@ import { useTheme } from '@/theme/useTheme';
 /** How long the message stays, in ms. Feature 003 requires at least 5 seconds. */
 export const UNDO_VISIBLE_MS = 6000;
 
+/** How long a message with a `detail` line stays, in ms (feature 006 PD6), so there's time to read it. */
+export const UNDO_WARNING_VISIBLE_MS = 10000;
+
 export interface UndoMessage {
   id: string;
   text: string;
+  /** An optional second line under `text`, such as an intake warning (feature 006 PD6). */
+  detail?: string;
   onUndo(): void;
+}
+
+/** What screen readers read for a message: the text, then the detail, as one announcement. */
+function announcementOf(message: Omit<UndoMessage, 'id' | 'onUndo'>): string {
+  return message.detail === undefined ? message.text : `${message.text}. ${message.detail}`;
 }
 
 interface UndoContextValue {
@@ -44,20 +55,22 @@ export function UndoProvider({ children }: { children: ReactNode }) {
   const show = useCallback((next: Omit<UndoMessage, 'id'>) => {
     lastId.current += 1;
     setMessage({ ...next, id: String(lastId.current) });
-    announce(next.text);
+    announce(announcementOf(next));
   }, []);
 
-  // Hides the message after UNDO_VISIBLE_MS. A new message has a new id, so its timer starts fresh.
+  // Hides the message after its time (10 seconds with a detail line, else UNDO_VISIBLE_MS). A new
+  // message has a new id, so its timer starts fresh.
   const activeId = message?.id;
+  const visibleMs = message?.detail === undefined ? UNDO_VISIBLE_MS : UNDO_WARNING_VISIBLE_MS;
   useEffect(() => {
     if (activeId === undefined) {
       return;
     }
     const timer = setTimeout(() => {
       setMessage((current) => (current?.id === activeId ? null : current));
-    }, UNDO_VISIBLE_MS);
+    }, visibleMs);
     return () => clearTimeout(timer);
-  }, [activeId]);
+  }, [activeId, visibleMs]);
 
   const undo = useCallback(() => {
     if (message === null) {
@@ -92,7 +105,12 @@ export function UndoProvider({ children }: { children: ReactNode }) {
                   gap: spacing(3),
                 },
               ]}>
-              <Text style={[styles.text, { color: colors.text }]}>{message.text}</Text>
+              <View style={[styles.texts, { gap: spacing(1) }]}>
+                <Text style={[styles.text, { color: colors.text }]}>{message.text}</Text>
+                {message.detail === undefined ? null : (
+                  <Text style={[styles.text, { color: colors.text }]}>{message.detail}</Text>
+                )}
+              </View>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Undo: ${message.text}`}
@@ -135,8 +153,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderTopWidth: 1,
   },
-  text: {
+  texts: {
     flex: 1,
+  },
+  text: {
     fontSize: 16,
   },
   button: {

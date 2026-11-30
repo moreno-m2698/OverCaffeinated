@@ -131,6 +131,7 @@ export default function EditDrink() {
         mode="edit"
         initial={initialOf(drink)}
         showSaveToMyDrinks={false}
+        replacingId={drink.id}
         onSubmit={async (updated: NewDrink) => {
           await drinks.update(drink.id, updated);
           goBack();

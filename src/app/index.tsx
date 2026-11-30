@@ -1,9 +1,9 @@
 // The Today screen (feature 003c behaviors 1, 3–6, and 11; feature 003 behaviors 1–6; feature 005
-// behaviors 1–3, 5, and 7). The dashboard at the top shows the amount in the body now, the bedtime
-// line, today's total, and the chart. Below it are today's drinks, newest first. The screen reads
-// the drinks once for the whole chart range (feature 005 PD6), and the numbers update every minute
-// from those rows, without another read. Screens do no date arithmetic (003c rule C1), so the
-// calendar day comes from `dayContaining`.
+// behaviors 1–3, 5, and 7; feature 006 behavior 7). The dashboard at the top shows the amount in the
+// body now, the bedtime line, today's total, and the chart. Below it are today's drinks, newest
+// first. The screen reads the drinks once for the whole chart range (feature 005 PD6), and the
+// numbers update every minute from those rows, without another read. Screens do no date arithmetic
+// (003c rule C1), so the calendar day comes from `dayContaining`.
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -18,7 +18,9 @@ import { useDataVersion, useDrinks, useSettings } from '@/data/StorageProvider';
 import type { DrinkEntry } from '@/data/types';
 import { DEFAULT_PROFILE, paramsFor } from '@/domain/caffeine/profiles';
 import { dashboardQueryRange, summarize } from '@/domain/dashboard';
+import { formatMoment } from '@/domain/time/clock';
 import { dayContaining } from '@/domain/time/day';
+import { warningsFor, warningSummary } from '@/domain/warnings';
 import { useTheme } from '@/theme/useTheme';
 
 /** The model parameters for every estimate on this screen (until feature 007 adds the profile). */
@@ -74,12 +76,28 @@ export default function Index() {
     }
   }
 
-  /** Logs a copy now and offers Undo, which soft-deletes only the copy (003c behavior 3). */
+  /**
+   * Logs a copy now and offers Undo, which soft-deletes only the copy (003c behavior 3). When the
+   * copy crosses a limit, the Undo message adds the warning (006 behavior 7, PD5). The check uses the
+   * logged rows, and with no rows loaded yet there's no warning line.
+   */
   function logAgain(drink: DrinkEntry) {
     void run(async () => {
-      const copy = await drinks.logAgain(drink.id, Date.now());
+      const at = Date.now();
+      const warnings =
+        rows === null
+          ? []
+          : warningsFor({
+              now: at,
+              settings,
+              drinks: rows,
+              candidate: { caffeineMg: drink.caffeineMg, takenAt: at },
+              params: PARAMS,
+            });
+      const copy = await drinks.logAgain(drink.id, at);
       show({
         text: `Logged ${drink.name} again`,
+        detail: warningSummary(warnings, formatMoment) ?? undefined,
         onUndo: () => {
           void run(() => drinks.softDelete(copy.id));
         },

@@ -10,7 +10,7 @@ import { EFFECT_ZONES } from '@/domain/caffeine/thresholds';
 import { describeForScreenReader, roundMg, thresholdComparison } from '@/domain/dashboard';
 import type { DashboardSummary as Summary } from '@/domain/dashboard.types';
 import { formatClockTime, formatMoment } from '@/domain/time/clock';
-import type { ClockTime, EpochMs, Settings } from '@/domain/types';
+import type { ClockTime, EpochMs, Settings, TimeRange } from '@/domain/types';
 import { useTheme } from '@/theme/useTheme';
 
 export interface DashboardSummaryProps {
@@ -81,6 +81,7 @@ export function DashboardSummary({ summary, settings, now }: DashboardSummaryPro
           mg={sleep.mg}
           above={sleep.above}
           thresholdMg={sleep.thresholdMg}
+          sleepWindow={sleep.window}
           bedtime={settings.bedtime}
           wakeAt={sleep.at}
         />
@@ -117,21 +118,55 @@ interface BedtimeLineProps {
   mg: number;
   above: boolean;
   thresholdMg: number;
+  /** The sleep window for now (002 T5). An empty window (a 0-minute sleep) has start === end. */
+  sleepWindow: TimeRange;
   bedtime: ClockTime;
-  /** The bedtime's moment, or the wake time when `inWindow`. */
+  /** The wake time, shown when `inWindow`. */
   wakeAt: EpochMs;
 }
 
-/** Behavior 2: the amount at bedtime, or the peak until the wake time when inside the window. */
-function BedtimeLine({ inWindow, mg, above, thresholdMg, bedtime, wakeAt }: BedtimeLineProps) {
+/**
+ * Behavior 2 (revised by 006 behavior 8). Inside the window, the peak until the wake time. Before it,
+ * the peak while you sleep. A 0-minute sleep has an empty window, so it keeps the amount at bedtime.
+ */
+function BedtimeLine({ inWindow, mg, above, thresholdMg, sleepWindow, bedtime, wakeAt }: BedtimeLineProps) {
   const comparison = thresholdComparison(mg, thresholdMg);
   const threshold = `your ${formatNumber(roundMg(thresholdMg))} mg sleep threshold`;
-  const amount = mg < 1 ? 'less than 1 mg' : `${inWindow ? 'up to' : 'about'} ${formatMg(mg)}`;
-  const text = inWindow
-    ? `Until you wake (${formatMoment(wakeAt)}): ${amount}, ${comparison} ${threshold}.`
-    : `At bedtime (${formatClockTime(bedtime)}): ${amount}, ${comparison} ${threshold}.`;
+  const text = bedtimeText({ inWindow, mg, comparison, threshold, sleepWindow, bedtime, wakeAt });
 
   return <Alert text={text} warning={above} style={styles.body} />;
+}
+
+interface BedtimeTextInput {
+  inWindow: boolean;
+  mg: number;
+  comparison: ReturnType<typeof thresholdComparison>;
+  threshold: string;
+  sleepWindow: TimeRange;
+  bedtime: ClockTime;
+  wakeAt: EpochMs;
+}
+
+function bedtimeText({
+  inWindow,
+  mg,
+  comparison,
+  threshold,
+  sleepWindow,
+  bedtime,
+  wakeAt,
+}: BedtimeTextInput): string {
+  if (inWindow) {
+    const amount = mg < 1 ? 'less than 1 mg' : `up to ${formatMg(mg)}`;
+    return `Until you wake (${formatMoment(wakeAt)}): ${amount}, ${comparison} ${threshold}.`;
+  }
+  if (sleepWindow.start === sleepWindow.end) {
+    // A 0-minute sleep: the amount at bedtime.
+    const amount = mg < 1 ? 'less than 1 mg' : `about ${formatMg(mg)}`;
+    return `At bedtime (${formatClockTime(bedtime)}): ${amount}, ${comparison} ${threshold}.`;
+  }
+  const amount = mg < 1 ? 'less than 1 mg' : `up to ${formatMg(mg)}`;
+  return `While you sleep (${formatMoment(sleepWindow.start)}–${formatMoment(sleepWindow.end)}): ${amount}, ${comparison} ${threshold}.`;
 }
 
 interface AlertProps {

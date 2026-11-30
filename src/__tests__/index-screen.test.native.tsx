@@ -361,6 +361,9 @@ describe('Today screen', () => {
 
   describe('Log again', () => {
     it('logs a copy at the current time and offers Undo, which soft-deletes only the copy', async () => {
+      // With no bedtime, the copy crosses neither limit (today is 221 mg, under 400), so the Undo
+      // message is the 003c message with no warning line (feature 006 behavior 7).
+      mockSettings = { ...DEFAULT_TEST_SETTINGS, bedtime: null };
       const copy = drink({ id: 'copy', takenAt: NOW, name: 'Brewed coffee', caffeineMg: 95 });
       mockDrinks.logAgain.mockResolvedValueOnce(copy);
       await renderScreen();
@@ -387,6 +390,86 @@ describe('Today screen', () => {
 
       expect(screen.getByText("Couldn't save that change.")).toBeTruthy();
       expect(announceMock).not.toHaveBeenCalled();
+    });
+
+    it('adds the sleep warning to the Undo message when the copy crosses the sleep threshold', async () => {
+      // The default bedtime (11 PM). The copy at noon is still in the body at bedtime, and the
+      // peak while asleep is 43 mg, above the 30 mg threshold. Today's total stays under 400 mg.
+      const copy = drink({ id: 'copy', takenAt: NOW, name: 'Brewed coffee', caffeineMg: 95 });
+      mockDrinks.logAgain.mockResolvedValueOnce(copy);
+      jest.useFakeTimers({ now: NOW });
+      await renderScreen();
+
+      await fireEvent.press(screen.getByRole('button', { name: 'Log Brewed coffee again' }));
+      await act(async () => {});
+
+      const detail = 'May affect your sleep: up to 43 mg while you sleep, above your 30 mg threshold.';
+      expect(screen.getByText('Logged Brewed coffee again')).toBeTruthy();
+      expect(screen.getByText(detail)).toBeTruthy();
+      expect(announceMock).toHaveBeenCalledTimes(1);
+      expect(announceMock).toHaveBeenLastCalledWith(`Logged Brewed coffee again. ${detail}`);
+      expect(screen.getByRole('button', { name: 'Undo: Logged Brewed coffee again' })).toBeTruthy();
+
+      // The warning message stays for 10 seconds, not 6.
+      await advance(9900);
+      expect(screen.getByText(detail)).toBeTruthy();
+      await advance(100);
+      expect(screen.queryByText(detail)).toBeNull();
+    });
+
+    it('adds the daily warning, with the exact total, when the copy crosses the guideline', async () => {
+      // 360 mg logged today (95 + 265) and a 400 mg guideline. A 95 mg copy makes it 455 mg.
+      logWithStore = [
+        drink({ id: 'morning', name: 'Brewed coffee', takenAt: TODAY_0915, caffeineMg: 95 }),
+        drink({ id: 'energy', name: 'Energy drink', takenAt: TODAY_1100, caffeineMg: 265 }),
+      ];
+      serveLog();
+      mockSettings = { ...DEFAULT_TEST_SETTINGS, bedtime: null };
+      const copy = drink({ id: 'copy', takenAt: NOW, name: 'Brewed coffee', caffeineMg: 95 });
+      mockDrinks.logAgain.mockResolvedValueOnce(copy);
+      await renderScreen();
+
+      await fireEvent.press(screen.getByRole('button', { name: 'Log Brewed coffee again' }));
+      await act(async () => {});
+
+      const detail = "Today's total is now 455 mg, above your 400 mg guideline.";
+      expect(screen.getByText(detail)).toBeTruthy();
+      expect(announceMock).toHaveBeenCalledTimes(1);
+      expect(announceMock).toHaveBeenLastCalledWith(`Logged Brewed coffee again. ${detail}`);
+
+      await fireEvent.press(screen.getByRole('button', { name: 'Undo: Logged Brewed coffee again' }));
+      await act(async () => {});
+
+      expect(mockDrinks.softDelete).toHaveBeenCalledTimes(1);
+      expect(mockDrinks.softDelete).toHaveBeenCalledWith('copy');
+      expect(screen.queryByText(detail)).toBeNull();
+    });
+
+    it('announces and shows both warnings, sleep first, with one Undo that removes only the copy', async () => {
+      // 360 mg logged today (95 + 265) with the default bedtime. The copy crosses the guideline, and
+      // the peak while asleep is above the threshold too.
+      logWithStore = [
+        drink({ id: 'morning', name: 'Brewed coffee', takenAt: TODAY_0915, caffeineMg: 95 }),
+        drink({ id: 'energy', name: 'Energy drink', takenAt: TODAY_1100, caffeineMg: 265 }),
+      ];
+      serveLog();
+      const copy = drink({ id: 'copy', takenAt: NOW, name: 'Brewed coffee', caffeineMg: 95 });
+      mockDrinks.logAgain.mockResolvedValueOnce(copy);
+      await renderScreen();
+
+      await fireEvent.press(screen.getByRole('button', { name: 'Log Brewed coffee again' }));
+      await act(async () => {});
+
+      const detail =
+        "May affect your sleep: up to 87 mg while you sleep, above your 30 mg threshold. Today's total is now 455 mg, above your 400 mg guideline.";
+      expect(screen.getByText(detail)).toBeTruthy();
+      expect(announceMock).toHaveBeenLastCalledWith(`Logged Brewed coffee again. ${detail}`);
+
+      await fireEvent.press(screen.getByRole('button', { name: 'Undo: Logged Brewed coffee again' }));
+      await act(async () => {});
+
+      expect(mockDrinks.softDelete).toHaveBeenCalledTimes(1);
+      expect(mockDrinks.softDelete).toHaveBeenCalledWith('copy');
     });
   });
 
