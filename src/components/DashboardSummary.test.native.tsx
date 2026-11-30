@@ -30,6 +30,9 @@ const BEDTIME_TEXT = formatClockTime(BEDTIME);
 const WAKE = new Date(2026, 10, 29, 7, 0).getTime();
 const WAKE_TEXT = formatMoment(WAKE);
 const BEDTIME_MOMENT = new Date(2026, 10, 28, 23, 0).getTime();
+const BEDTIME_MOMENT_TEXT = formatMoment(BEDTIME_MOMENT);
+/** The text of the sleep window before the wake time (behavior 8). */
+const WINDOW_TEXT = `${BEDTIME_MOMENT_TEXT}–${WAKE_TEXT}`;
 const NOW = new Date(2026, 10, 28, 12, 0).getTime();
 const DAY_START = new Date(2026, 10, 28).getTime();
 
@@ -44,7 +47,7 @@ const SETTINGS: Settings = {
 /** A summary with an exact "now" amount and the given sleep and total values. */
 function summaryWith(options: {
   nowMg?: number;
-  sleep?: { mg: number; inWindow?: boolean; thresholdMg?: number } | null;
+  sleep?: { mg: number; inWindow?: boolean; thresholdMg?: number; emptyWindow?: boolean } | null;
   totalMg?: number;
   limitMg?: number;
 }): Summary {
@@ -52,6 +55,8 @@ function summaryWith(options: {
   const thresholdMg = options.sleep?.thresholdMg ?? 30;
   const sleepMg = options.sleep?.mg ?? 0;
   const inWindow = options.sleep?.inWindow ?? false;
+  // A 0-minute sleep has an empty window at bedtime (002 Z1).
+  const sleepEnd = options.sleep?.emptyWindow === true ? BEDTIME_MOMENT : WAKE;
   const totalMg = options.totalMg ?? 205;
   const limitMg = options.limitMg ?? 400;
   return {
@@ -60,10 +65,10 @@ function summaryWith(options: {
       options.sleep === null || options.sleep === undefined
         ? null
         : {
-            window: { start: BEDTIME_MOMENT, end: WAKE },
+            window: { start: BEDTIME_MOMENT, end: sleepEnd },
             inWindow,
             mg: sleepMg,
-            at: inWindow ? WAKE : BEDTIME_MOMENT,
+            at: inWindow ? sleepEnd : BEDTIME_MOMENT,
             thresholdMg,
             above: sleepMg > thresholdMg,
           },
@@ -130,12 +135,12 @@ describe('DashboardSummary', () => {
     });
   });
 
-  describe('bedtime (behavior 2)', () => {
-    it('says the amount at bedtime, and that it is below the threshold', async () => {
+  describe('bedtime (behavior 2, revised by 006 behavior 8)', () => {
+    it('says the peak while you sleep, and that it is below the threshold, before the window', async () => {
       await renderSummary(summaryWith({ sleep: { mg: 25 } }));
 
       expect(
-        screen.getByText(`At bedtime (${BEDTIME_TEXT}): about 25 mg, below your 30 mg sleep threshold.`),
+        screen.getByText(`While you sleep (${WINDOW_TEXT}): up to 25 mg, below your 30 mg sleep threshold.`),
       ).toBeTruthy();
       expect(warningIcons()).toHaveLength(0);
     });
@@ -143,17 +148,17 @@ describe('DashboardSummary', () => {
     it('uses the warning color and the icon, not color alone, above the threshold', async () => {
       await renderSummary(summaryWith({ sleep: { mg: 31 } }));
 
-      const text = `At bedtime (${BEDTIME_TEXT}): about 31 mg, above your 30 mg sleep threshold.`;
+      const text = `While you sleep (${WINDOW_TEXT}): up to 31 mg, above your 30 mg sleep threshold.`;
       expect(screen.getByText(text)).toBeTruthy();
       expect([lightColors.warning, darkColors.warning]).toContain(colorOf(text));
       expect(warningIcons()).toHaveLength(1);
     });
 
-    it('says less than 1 mg at bedtime below 1 mg', async () => {
+    it('says less than 1 mg before the window below 1 mg', async () => {
       await renderSummary(summaryWith({ sleep: { mg: 0.2 } }));
 
       expect(
-        screen.getByText(`At bedtime (${BEDTIME_TEXT}): less than 1 mg, below your 30 mg sleep threshold.`),
+        screen.getByText(`While you sleep (${WINDOW_TEXT}): less than 1 mg, below your 30 mg sleep threshold.`),
       ).toBeTruthy();
     });
 
@@ -164,20 +169,38 @@ describe('DashboardSummary', () => {
       });
 
       expect(
-        screen.getByText(`At bedtime (${BEDTIME_TEXT}): about 25 mg, above your 20 mg sleep threshold.`),
+        screen.getByText(`While you sleep (${WINDOW_TEXT}): up to 25 mg, above your 20 mg sleep threshold.`),
       ).toBeTruthy();
+    });
+
+    it('says the amount at bedtime, with the old wording, when the sleep is 0 minutes (empty window)', async () => {
+      await renderSummary(summaryWith({ sleep: { mg: 25, emptyWindow: true } }));
+
+      expect(
+        screen.getByText(`At bedtime (${BEDTIME_TEXT}): about 25 mg, below your 30 mg sleep threshold.`),
+      ).toBeTruthy();
+      expect(screen.queryByText(/While you sleep/)).toBeNull();
+      expect(warningIcons()).toHaveLength(0);
+    });
+
+    it('says the amount at bedtime above the threshold with the icon when the sleep is 0 minutes', async () => {
+      await renderSummary(summaryWith({ sleep: { mg: 31, emptyWindow: true } }));
+
+      const text = `At bedtime (${BEDTIME_TEXT}): about 31 mg, above your 30 mg sleep threshold.`;
+      expect(screen.getByText(text)).toBeTruthy();
+      expect(warningIcons()).toHaveLength(1);
     });
 
     describe('rounding (C5): the comparison uses the unrounded amount', () => {
       it.each([
-        [30.2, 'about 30 mg, just above', true],
-        [29.96, 'about 30 mg, just below', false],
-        [31, 'about 31 mg, above', true],
-        [25, 'about 25 mg, below', false],
+        [30.2, 'up to 30 mg, just above', true],
+        [29.96, 'up to 30 mg, just below', false],
+        [31, 'up to 31 mg, above', true],
+        [25, 'up to 25 mg, below', false],
       ])('%p mg reads "%s"', async (mg, phrase, warning) => {
         await renderSummary(summaryWith({ sleep: { mg } }));
 
-        const text = `At bedtime (${BEDTIME_TEXT}): ${phrase} your 30 mg sleep threshold.`;
+        const text = `While you sleep (${WINDOW_TEXT}): ${phrase} your 30 mg sleep threshold.`;
         expect(screen.getByText(text)).toBeTruthy();
         expect(warningIcons()).toHaveLength(warning ? 1 : 0);
       });

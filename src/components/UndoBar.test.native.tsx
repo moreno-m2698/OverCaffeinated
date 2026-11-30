@@ -6,7 +6,7 @@ import { useEffect } from 'react';
 import { Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { UndoProvider, useUndo } from '@/components/UndoBar';
+import { UNDO_VISIBLE_MS, UNDO_WARNING_VISIBLE_MS, UndoProvider, useUndo } from '@/components/UndoBar';
 import { announce } from '@/platform/announce';
 
 jest.mock('@/platform/announce', () => ({
@@ -49,9 +49,9 @@ async function renderBar() {
 }
 
 /** Shows a message through the Undo API, inside act so React applies the update. */
-async function show(handle: { api: UndoApi | null }, text: string, onUndo = jest.fn()) {
+async function show(handle: { api: UndoApi | null }, text: string, onUndo = jest.fn(), detail?: string) {
   await act(async () => {
-    handle.api?.show({ text, onUndo });
+    handle.api?.show({ text, onUndo, detail });
   });
   return onUndo;
 }
@@ -146,5 +146,67 @@ describe('UndoBar', () => {
     await advance(4000);
 
     expect(screen.getByText('Logged again')).toBeTruthy();
+  });
+
+  describe('detail line (feature 006 PD6)', () => {
+    const DETAIL = 'Today\'s total is now 455 mg, above your 400 mg guideline.';
+
+    it('shows the detail as a second line under the text, with the Undo button labeled with the text only', async () => {
+      const bar = await renderBar();
+
+      await show(bar, 'Logged Brewed coffee again', jest.fn(), DETAIL);
+
+      expect(screen.getByText('Logged Brewed coffee again')).toBeTruthy();
+      expect(screen.getByText(DETAIL)).toBeTruthy();
+      expect(undoButton('Logged Brewed coffee again')).toBeTruthy();
+      expect(screen.queryByText(`Undo: Logged Brewed coffee again. ${DETAIL}`)).toBeNull();
+    });
+
+    it('announces the text and the detail once, as one announcement', async () => {
+      const bar = await renderBar();
+
+      await show(bar, 'Logged Brewed coffee again', jest.fn(), DETAIL);
+
+      expect(announceMock).toHaveBeenCalledTimes(1);
+      expect(announceMock).toHaveBeenCalledWith(`Logged Brewed coffee again. ${DETAIL}`);
+    });
+
+    it('stays visible for 10 seconds, not 6, and hides at 10 seconds', async () => {
+      expect(UNDO_WARNING_VISIBLE_MS).toBe(10000);
+      const bar = await renderBar();
+      await show(bar, 'Logged Brewed coffee again', jest.fn(), DETAIL);
+
+      await advance(UNDO_VISIBLE_MS + 1000);
+      expect(screen.getByText(DETAIL)).toBeTruthy();
+
+      await advance(UNDO_WARNING_VISIBLE_MS - UNDO_VISIBLE_MS - 1000 - 100);
+      expect(screen.getByText('Logged Brewed coffee again')).toBeTruthy();
+
+      await advance(100);
+      expect(screen.queryByText('Logged Brewed coffee again')).toBeNull();
+      expect(screen.queryByText(DETAIL)).toBeNull();
+    });
+
+    it('still undoes the message, which removes only what the onUndo callback does', async () => {
+      const bar = await renderBar();
+      const onUndo = await show(bar, 'Logged Brewed coffee again', jest.fn(), DETAIL);
+
+      await pressUndo('Logged Brewed coffee again');
+
+      expect(onUndo).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText(DETAIL)).toBeNull();
+    });
+
+    it('keeps a message without a detail at 6 seconds, with one announcement of the text only', async () => {
+      const bar = await renderBar();
+      await show(bar, 'Logged Brewed coffee again');
+
+      expect(announceMock).toHaveBeenCalledWith('Logged Brewed coffee again');
+      await advance(UNDO_VISIBLE_MS - 100);
+      expect(screen.getByText('Logged Brewed coffee again')).toBeTruthy();
+
+      await advance(200);
+      expect(screen.queryByText('Logged Brewed coffee again')).toBeNull();
+    });
   });
 });
