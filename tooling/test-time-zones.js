@@ -1,4 +1,4 @@
-// Runs the time-rule tests (src/domain/time) once for each test time zone (feature 002, PD4).
+// Runs the time-rule tests (src/domain/time) and the dashboard's time-dependent tests (005) once for each test time zone (feature 002, PD4).
 // Each run starts Jest in a child process with OC_TEST_TZ set to the zone, and
 // jest.global-setup.js turns that into TZ. This works on Windows too and needs no dependency. The sentinel test checks that the zone in effect is the one set here.
 //
@@ -30,7 +30,7 @@ for (const zone of ZONES) {
   console.log(`\n=== Time zone: ${zone} ===`);
   const result = spawnSync(
     process.execPath,
-    [jestBin, 'src/domain/time', '--selectProjects', JEST_PROJECT],
+    [jestBin, 'src/domain/time', 'src/domain/dashboard.test.ts', '--selectProjects', JEST_PROJECT],
     {
       cwd: root,
       env: { ...process.env, OC_TEST_TZ: zone },
