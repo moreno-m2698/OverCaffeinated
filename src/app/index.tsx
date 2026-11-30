@@ -16,15 +16,12 @@ import { useUndo } from '@/components/UndoBar';
 import { useNow } from '@/components/useNow';
 import { useDataVersion, useDrinks, useSettings } from '@/data/StorageProvider';
 import type { DrinkEntry } from '@/data/types';
-import { DEFAULT_PROFILE, paramsFor } from '@/domain/caffeine/profiles';
+import { paramsFor } from '@/domain/caffeine/profiles';
 import { dashboardQueryRange, summarize } from '@/domain/dashboard';
 import { formatMoment } from '@/domain/time/clock';
 import { dayContaining } from '@/domain/time/day';
 import { warningsFor, warningSummary } from '@/domain/warnings';
 import { useTheme } from '@/theme/useTheme';
-
-/** The model parameters for every estimate on this screen (until feature 007 adds the profile). */
-const PARAMS = paramsFor(DEFAULT_PROFILE);
 
 export default function Index() {
   const router = useRouter();
@@ -34,6 +31,9 @@ export default function Index() {
   const now = useNow();
   const { show } = useUndo();
   const { colors, spacing } = useTheme();
+  // The model parameters for every estimate on this screen, from the user's sensitivity profile
+  // (feature 007 PD4). A change in Settings updates them on the next render.
+  const params = paramsFor(settings.profile);
 
   // The rows to read (PD6). The range moves only at a sleep-window or day boundary.
   const { start: queryStart, end: queryEnd } = dashboardQueryRange(now, settings);
@@ -92,7 +92,7 @@ export default function Index() {
               settings,
               drinks: rows,
               candidate: { caffeineMg: drink.caffeineMg, takenAt: at },
-              params: PARAMS,
+              params,
             });
       const copy = await drinks.logAgain(drink.id, at);
       show({
@@ -129,7 +129,7 @@ export default function Index() {
       : rows
           .filter((drink) => drink.takenAt >= day.start && drink.takenAt < day.end)
           .sort((a, b) => b.takenAt - a.takenAt);
-  const summary = rows === null ? null : summarize(rows, now, settings, PARAMS);
+  const summary = rows === null ? null : summarize(rows, now, settings, params);
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>

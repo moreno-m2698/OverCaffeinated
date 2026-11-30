@@ -2,8 +2,16 @@
 // and the announce module are fakes, and the debounce uses fake timers (acceptance criterion 10).
 import { act, fireEvent, render, screen, within, type RenderResult } from '@testing-library/react-native';
 
-import { ANNOUNCE_DELAY_MS, IntakeWarnings } from '@/components/IntakeWarnings';
+import {
+  ANNOUNCE_DELAY_MS,
+  IntakeWarnings,
+  useIntakeWarnings,
+  type IntakeCandidate,
+} from '@/components/IntakeWarnings';
+import { paramsFor } from '@/domain/caffeine/profiles';
+import { roundMg, sleepEstimate } from '@/domain/dashboard';
 import { formatMoment } from '@/domain/time/clock';
+import type { Settings } from '@/domain/types';
 import type { IntakeWarning } from '@/domain/warnings.types';
 import { warningText } from '@/domain/warnings';
 import { announce } from '@/platform/announce';
@@ -21,6 +29,18 @@ jest.mock('expo-router', () => ({
 
 jest.mock('@/platform/announce', () => ({
   announce: jest.fn(),
+}));
+
+// The hook reads the settings and the drinks from the StorageProvider hooks, which are faked here.
+const mockHookDrinks = {
+  listInRange: jest.fn(async () => []),
+};
+let mockHookSettings: Settings;
+
+jest.mock('@/data/StorageProvider', () => ({
+  useDrinks: () => mockHookDrinks,
+  useDataVersion: () => 0,
+  useSettings: () => ({ settings: mockHookSettings }),
 }));
 
 const sleepWarning: IntakeWarning = {
@@ -232,5 +252,60 @@ describe('IntakeWarnings: debounced announcement (acceptance criterion 10)', () 
 
     expect(announce).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('Above your daily guideline.')).toBeNull();
+  });
+});
+
+describe('useIntakeWarnings: the sensitivity profile (feature 007 behavior 2)', () => {
+  // 28 November 2026, 12:00. The bedtime is 11 PM with 8 hours of sleep, and no drinks are logged.
+  const NOW = new Date(2026, 10, 28, 12, 0, 0).getTime();
+  const baseSettings: Settings = {
+    bedtime: { hour: 23, minute: 0 },
+    sleepMinutes: 480,
+    sleepThresholdMg: 30,
+    dailyLimitMg: 400,
+    volumeUnit: null,
+    profile: 'average',
+  };
+  // One 120 mg drink, taken now. Its sleep check is the peak while asleep (about 18 mg with
+  // `average`, about 36 mg with `slower`), so only `slower` crosses the 30 mg threshold.
+  const candidate: IntakeCandidate = { caffeineMg: 120, takenAt: NOW };
+
+  /** Renders the hook's warnings the way the add screen shows them. */
+  function Probe({ drink }: { drink: IntakeCandidate }) {
+    const warnings = useIntakeWarnings(drink);
+    return <IntakeWarnings warnings={warnings} />;
+  }
+
+  beforeEach(() => {
+    jest.spyOn(Date, 'now').mockReturnValue(NOW);
+    mockHookDrinks.listInRange.mockImplementation(async () => []);
+    mockHookSettings = baseSettings;
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('gives no sleep warning with average, and one with slower, for the same drink', async () => {
+    // The numbers the check uses, worked out with the domain, so the test can't pass by accident.
+    const drinks = [{ caffeineMg: candidate.caffeineMg, takenAt: candidate.takenAt }];
+    const slowerSettings: Settings = { ...baseSettings, profile: 'slower' };
+    const averageCheck = sleepEstimate(drinks, NOW, baseSettings, paramsFor('average'));
+    const slowerCheck = sleepEstimate(drinks, NOW, slowerSettings, paramsFor('slower'));
+    expect(averageCheck?.above).toBe(false);
+    expect(slowerCheck?.above).toBe(true);
+
+    const view = await render(<Probe drink={candidate} />);
+    await act(async () => {});
+    expect(screen.queryByText('May affect your sleep.')).toBeNull();
+
+    mockHookSettings = slowerSettings;
+    await view.rerender(<Probe drink={candidate} />);
+    await act(async () => {});
+
+    expect(screen.getByText('May affect your sleep.')).toBeTruthy();
+    const slowerMg = roundMg(slowerCheck?.mg ?? 0);
+    expect(screen.getByText(new RegExp(`With this drink, you'd have up to ${slowerMg} mg in your system while you sleep`))).toBeTruthy();
+    expect(screen.getByText(new RegExp(`${slowerMg} mg in your system.*above your 30 mg sleep threshold`))).toBeTruthy();
   });
 });

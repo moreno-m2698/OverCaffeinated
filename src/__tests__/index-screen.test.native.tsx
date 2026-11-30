@@ -10,7 +10,10 @@ import Index from '@/app/index';
 import { UndoProvider } from '@/components/UndoBar';
 import type { PersistentStorage } from '@/data/StorageProvider';
 import type { DrinkEntry } from '@/data/types';
-import type { Settings } from '@/domain/types';
+import { paramsFor } from '@/domain/caffeine/profiles';
+import { roundMg, summarize } from '@/domain/dashboard';
+import type { DashboardSummary } from '@/domain/dashboard.types';
+import type { ProfileId, Settings } from '@/domain/types';
 import { announce } from '@/platform/announce';
 
 const mockRouter = {
@@ -507,5 +510,66 @@ describe('Today screen', () => {
     await act(async () => {});
 
     expect(screen.getByText("Couldn't load today's drinks.")).toBeTruthy();
+  });
+
+  describe('sensitivity profile (feature 007 behavior 2, acceptance criteria 2 and 3)', () => {
+    beforeEach(() => {
+      // One 120 mg drink three hours before now. With the default bedtime, the sleep check is the
+      // peak while asleep, which is about 18 mg with `average` and about 36 mg with `slower`.
+      logWithStore = [drink({ id: 'coffee', name: 'Brewed coffee', takenAt: NOW - 3 * HOUR_MS, caffeineMg: 120 })];
+      serveLog();
+    });
+
+    /** The summary the screen should show for a profile, worked out with the domain functions. */
+    function expectedFor(profile: ProfileId): DashboardSummary {
+      return summarize(logWithStore, NOW, { ...DEFAULT_TEST_SETTINGS, profile }, paramsFor(profile));
+    }
+
+    /** The sleep estimate's amount, failing the test if the summary has no bedtime. */
+    function sleepMgOf(summary: DashboardSummary): number {
+      if (summary.sleep === null) {
+        throw new Error('Expected a sleep estimate with a bedtime set.');
+      }
+      return summary.sleep.mg;
+    }
+
+    /** The "While you sleep (...)" line, as its text. */
+    function sleepLine(): string {
+      return String(screen.getByText(/^While you sleep/).props.children);
+    }
+
+    it('raises the amount in the body and in the sleep line with slower, and keeps the daily total', async () => {
+      const average = expectedFor('average');
+      const slower = expectedFor('slower');
+      expect(slower.now.mg).toBeGreaterThan(average.now.mg);
+      expect(sleepMgOf(slower)).toBeGreaterThan(sleepMgOf(average));
+
+      const view = await render(screenOf(DEFAULT_TEST_SETTINGS));
+      expect(nowLine()).toBe(`About ${roundMg(average.now.mg)} mg in your system`);
+      expect(sleepLine()).toContain(`up to ${roundMg(sleepMgOf(average))} mg, below your 30 mg sleep threshold.`);
+
+      await view.rerender(screenOf({ ...DEFAULT_TEST_SETTINGS, profile: 'slower' }));
+      await act(async () => {});
+
+      expect(nowLine()).toBe(`About ${roundMg(slower.now.mg)} mg in your system`);
+      expect(sleepLine()).toContain(`up to ${roundMg(sleepMgOf(slower))} mg`);
+      // Acceptance criterion 3: the daily total is a sum of consumed caffeine, so it doesn't move.
+      expect(screen.getByText('Today: 120 of 400 mg daily guideline.')).toBeTruthy();
+    });
+
+    it('shows the sleep line above the threshold only with slower', async () => {
+      expect(expectedFor('average').sleep?.above).toBe(false);
+      expect(expectedFor('slower').sleep?.above).toBe(true);
+
+      const view = await render(screenOf(DEFAULT_TEST_SETTINGS));
+      expect(sleepLine()).toContain(', below your 30 mg sleep threshold.');
+      expect(screen.queryByText(/above your 30 mg sleep threshold/)).toBeNull();
+
+      await view.rerender(screenOf({ ...DEFAULT_TEST_SETTINGS, profile: 'slower' }));
+      await act(async () => {});
+
+      expect(sleepLine()).toContain(', above your 30 mg sleep threshold.');
+      expect(screen.queryByText(/below your 30 mg sleep threshold/)).toBeNull();
+    });
   });
 });
