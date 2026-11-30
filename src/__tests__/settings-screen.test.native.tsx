@@ -3,9 +3,10 @@
 // the fake's settings, or rejects when a test asks it to. The clock-time field is a test double that
 // reports a time the test sets, because the real field's picker comes from @expo/ui. The duration
 // field is the real one, so its steppers are used as a user would use them.
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, within } from '@testing-library/react-native';
 
 import Settings from '@/app/settings';
+import { PROFILES } from '@/domain/caffeine/profiles';
 import { formatClockTime } from '@/domain/time/clock';
 import type { ClockTime, Settings as SettingsValues } from '@/domain/types';
 
@@ -124,9 +125,25 @@ async function pressButton(name: string) {
   await press(screen.getByRole('button', { name }));
 }
 
-async function pressRadio(name: string) {
+async function pressRadio(name: string | RegExp) {
   await press(screen.getByRole('radio', { name }));
 }
+
+/** The text inside a rendered node, with nested text joined together. */
+function textOf(node: { children: unknown[] }): string {
+  return node.children
+    .map((child) =>
+      typeof child === 'string' ? child : textOf(child as { children: unknown[] }),
+    )
+    .join('');
+}
+
+// The labels the profile choices show, built from PROFILES (never typed numbers).
+const PROFILE_LABELS = {
+  faster: `Faster (about ${PROFILES.faster.halfLifeHours}-hour half-life)`,
+  average: `Average (about ${PROFILES.average.halfLifeHours} hours)`,
+  slower: `Slower (about ${PROFILES.slower.halfLifeHours} hours)`,
+};
 
 /** Picks a bedtime with the clock-time field's double. */
 async function pickBedtime(hour: number, minute: number) {
@@ -145,12 +162,18 @@ beforeEach(() => {
 });
 
 describe('Settings screen', () => {
-  it('shows the Sleep, Limits, and Units headings and the stored values', async () => {
+  it('shows the Sleep, Limits, How fast you clear caffeine, and Units headings in that order', async () => {
     await renderScreen();
 
-    expect(screen.getByRole('header', { name: 'Sleep' })).toBeTruthy();
-    expect(screen.getByRole('header', { name: 'Limits' })).toBeTruthy();
-    expect(screen.getByRole('header', { name: 'Units' })).toBeTruthy();
+    const sectionTitles = ['Sleep', 'Limits', 'How fast you clear caffeine', 'Units'];
+    for (const title of sectionTitles) {
+      expect(screen.getByRole('header', { name: title })).toBeTruthy();
+    }
+    const headingsInOrder = screen
+      .getAllByRole('header')
+      .map((node) => textOf(node))
+      .filter((text) => sectionTitles.includes(text));
+    expect(headingsInOrder).toEqual(sectionTitles);
     expect(screen.getByText('30 mg')).toBeTruthy();
     expect(screen.getByText('400 mg')).toBeTruthy();
     expect(screen.getByText('Bedtime: 22:30')).toBeTruthy();
@@ -337,6 +360,17 @@ describe('Settings screen', () => {
       expect(screen.getByText('30 mg')).toBeTruthy();
     });
 
+    it('keeps the profile at the stored value and shows the message when the profile save fails', async () => {
+      mockActions.set.mockRejectedValueOnce(new Error('locked'));
+      await renderScreen();
+
+      await pressRadio(PROFILE_LABELS.faster);
+
+      expect(mockActions.set).toHaveBeenCalledWith('profile', 'faster');
+      expect(screen.getByText(SAVE_FAILED)).toBeTruthy();
+      expect(screen.getByRole('radio', { name: PROFILE_LABELS.average }).props.accessibilityState).toEqual({ checked: true });
+    });
+
     it('keeps the unit choice at the stored value and shows the message when the unit save fails', async () => {
       mockActions.set.mockRejectedValueOnce(new Error('locked'));
       await renderScreen();
@@ -381,25 +415,77 @@ describe('Settings screen', () => {
       ).toEqual(expect.objectContaining({ disabled: true }));
     });
 
-    it('shows the pregnancy note under the daily guideline', async () => {
+    it('shows the pregnancy note under the daily guideline and under the profile choices', async () => {
       await renderScreen();
 
+      // The same note appears in both places (the limit and the profile section).
       expect(
-        screen.getByText(
+        screen.getAllByText(
           'People who are pregnant, trying to conceive, or breastfeeding should talk to their health care provider about caffeine.',
         ),
-      ).toBeTruthy();
+      ).toHaveLength(2);
     });
 
-    it('links to About the estimates from each limit and from the bottom of the screen', async () => {
+    it('links to About the estimates from each limit, the profile section, and the bottom of the screen', async () => {
       await renderScreen();
 
       const links = screen.getAllByRole('link', { name: 'About the estimates' });
-      expect(links).toHaveLength(3);
+      expect(links).toHaveLength(4);
       for (const link of links) {
         await press(link);
         expect(mockRouter.push).toHaveBeenLastCalledWith('/about');
       }
+    });
+  });
+
+  describe('clearance speed (spec 007 behavior 1, criterion 5)', () => {
+    it('shows the three profiles as a labeled radio group, with half-lives from PROFILES', async () => {
+      await renderScreen();
+
+      expect(screen.getByLabelText('Clearance speed').props.accessibilityRole).toBe('radiogroup');
+      const radios = within(screen.getByLabelText('Clearance speed')).getAllByRole('radio');
+      expect(radios.map((radio) => radio.props.accessibilityLabel)).toEqual([
+        PROFILE_LABELS.faster,
+        PROFILE_LABELS.average,
+        PROFILE_LABELS.slower,
+      ]);
+      expect(PROFILE_LABELS.faster).toContain(String(PROFILES.faster.halfLifeHours));
+      expect(PROFILE_LABELS.average).toContain(String(PROFILES.average.halfLifeHours));
+      expect(PROFILE_LABELS.slower).toContain(String(PROFILES.slower.halfLifeHours));
+    });
+
+    it('shows the stored profile as checked', async () => {
+      mockSettings = { ...BASE_SETTINGS, profile: 'slower' };
+      await renderScreen();
+
+      expect(screen.getByRole('radio', { name: PROFILE_LABELS.slower }).props.accessibilityState).toEqual({ checked: true });
+      expect(screen.getByRole('radio', { name: PROFILE_LABELS.average }).props.accessibilityState).toEqual({ checked: false });
+      expect(screen.getByRole('radio', { name: PROFILE_LABELS.faster }).props.accessibilityState).toEqual({ checked: false });
+    });
+
+    it('saves a change once, right away, and shows the new profile as checked', async () => {
+      await renderScreen();
+
+      await pressRadio(/^Slower/);
+
+      expect(mockActions.set).toHaveBeenCalledTimes(1);
+      expect(mockActions.set).toHaveBeenCalledWith('profile', 'slower');
+      expect(screen.getByRole('radio', { name: PROFILE_LABELS.slower }).props.accessibilityState).toEqual({ checked: true });
+    });
+
+    it('shows the explanation, the pregnancy note, and the line about what a change does', async () => {
+      await renderScreen();
+
+      expect(
+        screen.getByText(
+          'Smoking tends to speed clearance, and some medications (including oral contraceptives) and pregnancy slow it.',
+        ),
+      ).toBeTruthy();
+      expect(
+        screen.getByText(
+          'Changing this updates every estimate, including earlier ones, as if this had always been your setting.',
+        ),
+      ).toBeTruthy();
     });
   });
 
