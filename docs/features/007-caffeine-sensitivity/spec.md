@@ -1,6 +1,6 @@
 # 007 Caffeine sensitivity: spec
 
-**Status:** Approved by the user (2026-11-30) · **Branch:** `feature/007-caffeine-sensitivity` · **Builds on:** [002 caffeine model](../002-caffeine-model/spec.md), [004 settings](../004-settings/spec.md), [005 dashboard](../005-dashboard/spec.md), [006 intake warnings](../006-intake-warnings/spec.md)
+**Status:** Approved by the user (2026-11-30) · **Branch:** `feature/007-caffeine-sensitivity` · **Builds on:** [002 caffeine model](../002-caffeine-model/spec.md), [004 settings](../004-settings/spec.md), [005 dashboard](../005-dashboard/spec.md), [006 intake warnings](../006-intake-warnings/spec.md) · **Research:** [research.md](research.md)
 
 ## Summary
 

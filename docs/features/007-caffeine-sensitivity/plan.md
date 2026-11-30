@@ -1,6 +1,6 @@
 # 007 Caffeine sensitivity: plan
 
-**Status:** Draft, awaiting user approval · **Spec:** [spec.md](spec.md) (approved 2026-11-30)
+**Status:** Draft, awaiting user approval · **Spec:** [spec.md](spec.md) (approved 2026-11-30) · **Research:** [research.md](research.md)
 
 ## Approach
 
@@ -16,26 +16,6 @@ The orchestrator first adds `profile` to `Settings` (the contract). That breaks 
 contract ─► T1 setting storage + test fixtures ─┬─► T2 Settings and About screens ─┬─► integrate ─► PR
                                                 └─► T3 estimates use the profile ───┘
 ```
-
-## Research summary
-
-Findings from a `researcher` subagent (2026-11-30):
-
-- **No migration is needed.** 004's `settings` table stores one row per key (version 3). A new key is one more row.
-- **Three places list the keys explicitly:**
-  - `SETTING_KEYS` in `src/data/settings.ts`
-  - `isValidSetting` in `src/domain/settings.ts`
-  - `settingsFromStored` in `src/domain/settings.ts`
-
-  Without `profile` in all three, the stored value is ignored or rejected.
-- **`InstantSettingKey` picks up `profile` automatically,** so `useSettings().set('profile', …)` works with no change to `StorageProvider`.
-- **Estimates use a fixed profile in three places:** `src/app/index.tsx`, `src/components/IntakeWarnings.tsx`, and `src/app/about.tsx`. Each uses `paramsFor(DEFAULT_PROFILE)`.
-- **`ChoiceGroup` shows only the label.** It passes `description` to screen readers as a hint and doesn't show it.
-- **The About page already cites both sources:** Parsons & Neims 1978 for smoking and Abernethy & Todd 1985 for oral contraceptives. Both are in `src/domain/sources.ts`, so no new source entries are needed.
-- **Tests to update:**
-  - `settings.test.ts` checks that `profile` is not a setting.
-  - `about-screen.test.native.tsx` checks that the page never mentions a profile.
-  - About 8 test files build full `Settings` objects.
 
 ## Contract (written by the orchestrator before any coder starts)
 
