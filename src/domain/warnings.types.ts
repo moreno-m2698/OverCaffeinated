@@ -22,7 +22,7 @@ export interface WarningInput {
   candidate: { caffeineMg: number; takenAt: EpochMs };
   /** When editing: the saved drink the candidate replaces, left out of `drinks`. */
   replacingId?: string;
-  /** `paramsFor(DEFAULT_PROFILE)` until 007 (rule W6). */
+  /** `paramsFor(settings.profile)`: the user's sensitivity profile (rule W6, feature 007). */
   params: ModelParams;
 }
 
